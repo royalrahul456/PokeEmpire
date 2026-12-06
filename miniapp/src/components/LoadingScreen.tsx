@@ -1,32 +1,20 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { useTheme } from "@/lib/themeContext";
+import React from "react";
 
 export const LoadingScreen: React.FC = () => {
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const isDark = !mounted || resolvedTheme === "dark";
-
   return (
     <main
-      className={`w-full max-w-md min-h-screen flex flex-col items-center justify-center space-y-6 px-6 select-none relative overflow-hidden transition-colors duration-200 ${
-        isDark ? "bg-[#0c0e14] text-white" : "bg-[#f6f7fb] text-slate-900"
-      }`}
+      className="w-full max-w-md min-h-screen flex flex-col items-center justify-center space-y-6 px-6 select-none relative overflow-hidden bg-transparent text-slate-900 dark:text-white transition-colors duration-200"
     >
       {/* Hero Emblem & Smooth Pulsing Halo */}
       <div className="relative z-10 flex flex-col items-center space-y-5">
         <div className="relative">
           {/* Subtle clean halo */}
-          <div className="absolute -inset-2 rounded-full bg-amber-400/15 blur-md animate-pulse" />
+          <div className="absolute -inset-3 rounded-full bg-violet-400/20 dark:bg-violet-500/25 blur-lg animate-pulse" />
 
-          {/* Logo container */}
-          <div className="relative w-20 h-20 rounded-full p-1 bg-slate-200 dark:bg-[#1a1e2b] border border-slate-300/60 dark:border-white/10 shadow-xl flex items-center justify-center">
+          {/* Glass avatar ring */}
+          <div className="relative w-20 h-20 rounded-full p-1 glass-chip border border-white/60 dark:border-white/20 shadow-xl flex items-center justify-center">
             <div className="w-full h-full rounded-full overflow-hidden bg-slate-900">
               <img
                 src="/logo.png"

@@ -174,6 +174,7 @@ export default function PokeEmpireMiniApp() {
         setPlayer({
           ...player,
           coins: player.coins + (data.reward_coins || 350),
+          gems: player.gems + (data.reward_gems || 5),
           can_claim_daily: false,
           current_streak: player.current_streak + 1,
         });
@@ -331,16 +332,12 @@ export default function PokeEmpireMiniApp() {
   }
 
   return (
-    <LiquidGlassScene className="w-full max-w-md min-h-screen flex flex-col relative select-none shadow-2xl overflow-x-hidden">
+    <LiquidGlassScene className="w-full max-w-md min-h-screen flex flex-col relative select-none overflow-x-hidden bg-transparent">
       {/* ============================================================== */}
       {/* TOP USER PROFILE & GREETING HEADER BAR                         */}
       {/* ============================================================== */}
       <header
-        className={`sticky top-0 z-40 px-4 pt-[max(env(safe-area-inset-top),12px)] pb-3 flex items-center justify-between transition-colors duration-200 ${
-          resolvedTheme === "dark"
-            ? "bg-[#10131a]/95 border-b border-white/[0.08] backdrop-blur-xl"
-            : "bg-white/95 border-b border-slate-200/90 backdrop-blur-xl"
-        }`}
+        className="glass-header sticky top-0 z-40 px-4 pt-[max(env(safe-area-inset-top),12px)] pb-3 flex items-center justify-between"
       >
         {/* Left: Circular Avatar + Dynamic Time Greeting + Trainer Name */}
         <div
@@ -352,7 +349,7 @@ export default function PokeEmpireMiniApp() {
         >
           {/* Circular Telegram Avatar with clean subtle border */}
           <div className="relative w-10 h-10 rounded-full shrink-0">
-            <div className="w-full h-full rounded-full overflow-hidden bg-slate-800 border border-slate-300/40 dark:border-white/15 shadow-sm">
+            <div className="w-full h-full rounded-full overflow-hidden bg-slate-800 border border-white/60 dark:border-white/20 shadow-md ring-2 ring-white/30">
               <img
                 src={telegramPhoto || player?.avatar_url || "/profile-avatar.png"}
                 alt={player?.nickname || "Trainer"}
@@ -363,7 +360,7 @@ export default function PokeEmpireMiniApp() {
               />
             </div>
             {/* Live Online Dot */}
-            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-[#10131a]" />
+            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white/90 dark:border-[#1b1f33]" />
           </div>
 
           <div className="leading-tight">
@@ -389,11 +386,7 @@ export default function PokeEmpireMiniApp() {
               triggerTelegramHaptic("light");
               setActiveTab("home");
             }}
-            className={`px-3 py-1 rounded-full flex items-center space-x-1.5 text-xs font-bold font-mono shadow-sm cursor-pointer active:scale-95 transition-all ${
-              resolvedTheme === "dark"
-                ? "bg-[#181c26] border border-white/[0.08] text-amber-400"
-                : "bg-slate-100 border border-slate-200 text-amber-700"
-            }`}
+            className="glass-chip px-3 py-1 rounded-full flex items-center space-x-1.5 text-xs font-bold font-mono cursor-pointer active:scale-95 transition-all border text-amber-700 dark:text-amber-300"
             title="Trainer Coins"
           >
             <span>🪙</span>
@@ -406,11 +399,7 @@ export default function PokeEmpireMiniApp() {
               triggerTelegramHaptic("light");
               setTheme(resolvedTheme === "dark" ? "light" : "dark");
             }}
-            className={`w-9 h-9 rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 border shadow-sm ${
-              resolvedTheme === "dark"
-                ? "bg-[#181c26] border-white/[0.08] text-slate-300 hover:text-white hover:bg-[#202534]"
-                : "bg-slate-100 border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-200"
-            }`}
+            className="glass-chip w-9 h-9 rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 border text-slate-700 dark:text-slate-200"
             title="Switch Theme"
           >
             <Palette className="w-4 h-4" />
@@ -420,7 +409,7 @@ export default function PokeEmpireMiniApp() {
 
       {/* TOAST POPUP NOTIFICATION */}
       {toastMessage && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 liquid-glass-accent px-4 py-2 rounded-2xl text-xs font-bold text-slate-900 dark:text-white shadow-2xl border-t border-white/50 animate-in fade-in slide-in-from-top-2">
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 liquid-glass-accent px-4 py-2 rounded-2xl text-xs font-bold text-slate-900 dark:text-white animate-in fade-in slide-in-from-top-2">
           {toastMessage}
         </div>
       )}

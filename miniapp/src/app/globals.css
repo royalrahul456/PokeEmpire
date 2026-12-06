@@ -3,36 +3,54 @@
 @variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .dark, .dark *));
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .dark, .dark *));
 
+/* ============================================================== */
+/* GLASS DESIGN TOKENS                                            */
+/* ============================================================== */
 @layer base {
   :root {
-    --bg-main: #f6f7fb;
-    --card-bg: #ffffff;
-    --card-bg-subtle: #f0f2f7;
-    --card-bg-accent: #ffffff;
-    --card-border: #e5e8f0;
-    --card-border-highlight: #d8deeb;
-    --card-shadow: 0 4px 16px -2px rgba(15, 23, 42, 0.05), 0 1px 3px 0 rgba(15, 23, 42, 0.03);
-    
+    --bg-main: #eef0fb;
+
+    /* glass fills: top-left is brighter, like light catching the pane */
+    --glass-hi: rgba(255, 255, 255, 0.62);
+    --glass-lo: rgba(255, 255, 255, 0.28);
+    --glass-inner-hi: rgba(255, 255, 255, 0.50);
+    --glass-inner-lo: rgba(255, 255, 255, 0.22);
+    --glass-track: rgba(99, 102, 241, 0.14);
+    --glass-border: rgba(255, 255, 255, 0.70);
+    --glass-border-soft: rgba(255, 255, 255, 0.45);
+    --glass-edge-light: rgba(255, 255, 255, 0.95);
+    --glass-edge-shade: rgba(99, 102, 241, 0.10);
+    --glass-shadow: 0 10px 32px -8px rgba(79, 70, 229, 0.22), 0 2px 8px -2px rgba(15, 23, 42, 0.08);
+    --glass-blur: blur(22px) saturate(180%);
+    --glass-modal-hi: rgba(255, 255, 255, 0.86);
+    --glass-modal-lo: rgba(244, 245, 255, 0.78);
+
     --text-primary: #0f172a;
     --text-secondary: #475569;
     --text-muted: #94a3b8;
-    --nav-dock-bg: rgba(255, 255, 255, 0.94);
   }
 
   [data-theme="dark"],
   .dark {
-    --bg-main: #0c0e14;
-    --card-bg: #141721;
-    --card-bg-subtle: #1a1e2b;
-    --card-bg-accent: #191d2a;
-    --card-border: rgba(255, 255, 255, 0.08);
-    --card-border-highlight: rgba(255, 255, 255, 0.14);
-    --card-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.6), 0 2px 6px 0 rgba(0, 0, 0, 0.4);
+    --bg-main: #070914;
+
+    --glass-hi: rgba(255, 255, 255, 0.115);
+    --glass-lo: rgba(255, 255, 255, 0.045);
+    --glass-inner-hi: rgba(255, 255, 255, 0.10);
+    --glass-inner-lo: rgba(255, 255, 255, 0.04);
+    --glass-track: rgba(255, 255, 255, 0.10);
+    --glass-border: rgba(255, 255, 255, 0.20);
+    --glass-border-soft: rgba(255, 255, 255, 0.11);
+    --glass-edge-light: rgba(255, 255, 255, 0.30);
+    --glass-edge-shade: rgba(0, 0, 0, 0.25);
+    --glass-shadow: 0 14px 38px -10px rgba(0, 0, 0, 0.65), 0 2px 8px -2px rgba(0, 0, 0, 0.4);
+    --glass-blur: blur(24px) saturate(160%);
+    --glass-modal-hi: rgba(24, 27, 48, 0.94);
+    --glass-modal-lo: rgba(14, 16, 30, 0.92);
 
     --text-primary: #f8fafc;
-    --text-secondary: #94a3b8;
-    --text-muted: #64748b;
-    --nav-dock-bg: rgba(18, 21, 30, 0.94);
+    --text-secondary: #a8b3c7;
+    --text-muted: #7b8aa3;
   }
 
   body {
@@ -49,43 +67,209 @@
 }
 
 /* ============================================================== */
-/* CLEAN MODERN TELEGRAM SURFACE SYSTEM                           */
+/* AURORA BACKDROP  (glass needs colour behind it to refract)     */
 /* ============================================================== */
-
-/* 1. Primary Clean Surface Card */
-.liquid-glass,
-.glass-surface {
-  position: relative;
-  background-color: var(--card-bg);
-  border: 1px solid var(--card-border);
-  box-shadow: var(--card-shadow);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+body::before {
+  content: "";
+  position: fixed;
+  inset: -20%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(38% 32% at 14% 12%, rgba(139, 92, 246, 0.55), transparent 70%),
+    radial-gradient(34% 30% at 88% 20%, rgba(56, 189, 248, 0.45), transparent 70%),
+    radial-gradient(40% 34% at 80% 82%, rgba(251, 191, 36, 0.38), transparent 70%),
+    radial-gradient(36% 32% at 10% 86%, rgba(244, 114, 182, 0.40), transparent 70%);
+  animation: auroraDrift 26s ease-in-out infinite alternate;
 }
 
-/* 2. Elevated Accent Card */
+.dark body::before,
+[data-theme="dark"] body::before {
+  background:
+    radial-gradient(38% 32% at 14% 12%, rgba(124, 58, 237, 0.60), transparent 70%),
+    radial-gradient(34% 30% at 88% 20%, rgba(14, 165, 233, 0.38), transparent 70%),
+    radial-gradient(40% 34% at 80% 82%, rgba(245, 158, 11, 0.26), transparent 70%),
+    radial-gradient(36% 32% at 10% 86%, rgba(219, 39, 119, 0.32), transparent 70%);
+}
+
+@keyframes auroraDrift {
+  from { transform: translate3d(-2%, -1%, 0) scale(1); }
+  to   { transform: translate3d(2%, 2%, 0) scale(1.06); }
+}
+
+/* ============================================================== */
+/* CORE GLASS SURFACES                                            */
+/* ============================================================== */
+
+.liquid-glass, .glass-surface, .glass-card, .liquid-glass-pill, .glass-pill, .glass-chip { position: relative; }
+
+/* 1. Primary pane: cards, list rows, panels */
+.liquid-glass,
+.glass-surface,
+.glass-card,
+.bg-white,
+.dark\:bg-\[\#141721\],
+.bg-\[\#141721\] {
+  background: linear-gradient(135deg, var(--glass-hi) 0%, var(--glass-lo) 100%);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    var(--glass-shadow),
+    inset 0 1px 0 var(--glass-edge-light),
+    inset 0 -1px 0 var(--glass-edge-shade);
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+/* 2. Accent pane: hero cards. Brighter, with a violet tint */
 .liquid-glass-accent,
 .glass-accent {
   position: relative;
-  background-color: var(--card-bg-accent);
-  border: 1px solid var(--card-border-highlight);
-  box-shadow: var(--card-shadow);
+  background:
+    linear-gradient(135deg, rgba(167, 139, 250, 0.22) 0%, transparent 55%),
+    linear-gradient(135deg, var(--glass-hi) 0%, var(--glass-lo) 100%);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    var(--glass-shadow),
+    0 0 0 1px rgba(139, 92, 246, 0.08),
+    inset 0 1px 0 var(--glass-edge-light),
+    inset 0 -1px 0 var(--glass-edge-shade);
 }
 
-/* 3. Surface Pill / Badge */
+/* 3. Inner pane: pills, chips, inputs, nested rows */
 .liquid-glass-pill,
-.glass-pill {
-  position: relative;
-  background-color: var(--card-bg-subtle);
-  border: 1px solid var(--card-border);
+.glass-pill,
+.glass-chip,
+.bg-slate-50,
+.bg-slate-100,
+.bg-slate-100\/80,
+.dark\:bg-\[\#1a1e2b\],
+.dark\:bg-\[\#181c26\],
+.bg-\[\#181c26\],
+.bg-\[\#202534\] {
+  background: linear-gradient(135deg, var(--glass-inner-hi) 0%, var(--glass-inner-lo) 100%);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  backdrop-filter: blur(10px) saturate(150%);
+  border-color: var(--glass-border-soft);
+  box-shadow: inset 0 1px 0 var(--glass-edge-light);
 }
 
-/* 4. Telegram Bottom Floating Dock */
+/* 4. Progress / HP bar tracks */
+.bg-slate-200,
+.bg-slate-200\/80,
+.dark\:bg-slate-800,
+.dark\:bg-slate-700,
+.dark\:bg-slate-900,
+.dark\:bg-slate-950\/80 {
+  background: var(--glass-track);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.18);
+}
+
+/* Specular sheen across big cards: one soft diagonal highlight */
+.glass-sheen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(115deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0) 38%);
+  opacity: 0.55;
+}
+
+/* Border colours Tailwind sets on glass panes */
+.border-slate-200,
+.border-slate-300,
+.border-slate-300\/60,
+.dark\:border-white\/\[0\.08\],
+.dark\:border-white\/10 {
+  border-color: var(--glass-border-soft);
+}
+
+/* Dividers inside cards */
+.border-t.border-slate-100,
+.border-b.border-slate-100,
+.border-slate-100 {
+  border-color: var(--glass-border-soft);
+}
+
+/* Press feedback only on things you can tap */
+button.bg-white:active,
+button.bg-slate-100:active,
+[role="button"]:active {
+  transform: scale(0.98);
+}
+
+/* ============================================================== */
+/* STICKY HEADER                                                  */
+/* ============================================================== */
+.glass-header {
+  background: linear-gradient(180deg, var(--glass-hi) 0%, var(--glass-lo) 100%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  backdrop-filter: blur(26px) saturate(180%);
+  border-bottom: 1px solid var(--glass-border);
+  box-shadow: 0 8px 24px -12px rgba(79, 70, 229, 0.28), inset 0 -1px 0 var(--glass-edge-shade);
+}
+
+/* ============================================================== */
+/* FLOATING DOCK                                                  */
+/* ============================================================== */
 .liquid-glass-dock {
-  background-color: var(--nav-dock-bg);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid var(--card-border-highlight);
-  box-shadow: 0 16px 36px -6px rgba(0, 0, 0, 0.4);
+  background: linear-gradient(135deg, var(--glass-hi) 0%, var(--glass-lo) 100%);
+  -webkit-backdrop-filter: blur(30px) saturate(200%);
+  backdrop-filter: blur(30px) saturate(200%);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    0 18px 40px -10px rgba(30, 27, 75, 0.45),
+    inset 0 1px 0 var(--glass-edge-light),
+    inset 0 -1px 0 var(--glass-edge-shade);
+}
+
+.dock-active-pill {
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.30), rgba(251, 191, 36, 0.12));
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  box-shadow: 0 4px 14px -4px rgba(245, 158, 11, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+/* ============================================================== */
+/* MODALS & TOASTS: more opaque so text stays readable            */
+/* ============================================================== */
+.fixed.inset-0 > [class*="rounded-2xl"],
+.fixed.inset-0 > [class*="rounded-3xl"] {
+  background: linear-gradient(135deg, var(--glass-modal-hi), var(--glass-modal-lo)) !important;
+  -webkit-backdrop-filter: blur(34px) saturate(180%);
+  backdrop-filter: blur(34px) saturate(180%);
+}
+
+/* ============================================================== */
+/* INPUTS                                                         */
+/* ============================================================== */
+input,
+textarea {
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.dark input,
+[data-theme="dark"] input,
+.dark textarea,
+[data-theme="dark"] textarea {
+  color: #ffffff !important;
+  background-color: rgba(255, 255, 255, 0.07) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+/* Fallback for browsers without backdrop-filter */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .liquid-glass, .glass-surface, .glass-card, .liquid-glass-accent, .glass-accent,
+  .bg-white, .dark\:bg-\[\#141721\], .bg-\[\#141721\] {
+    background: var(--glass-modal-hi);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before { animation: none; }
 }
 
 /* ============================================================== */
@@ -170,16 +354,6 @@
 .dark .text-slate-400,
 [data-theme="dark"] .text-slate-400 {
   color: #94a3b8 !important;
-}
-
-/* Text inputs */
-.dark input,
-[data-theme="dark"] input,
-.dark textarea,
-[data-theme="dark"] textarea {
-  color: #ffffff !important;
-  background-color: #1a1e2b !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
 }
 
 /* Subtle clean scrollbar */

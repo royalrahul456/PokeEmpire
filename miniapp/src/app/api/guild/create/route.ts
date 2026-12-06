@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
     const creationCost = 5000;
 
     // Check coins & existing guild membership
-    const userRes = await queryDb(
+    const userRes = await queryDb<{ coins: number; existing_guild: number | null }>(
       `SELECT coins, (SELECT guild_id FROM guild_members WHERE user_id = $1 LIMIT 1) as existing_guild
        FROM users WHERE id = $1`,
       [user_id]

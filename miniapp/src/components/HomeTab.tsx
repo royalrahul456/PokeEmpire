@@ -53,7 +53,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             <div className="relative">
               <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-violet-600 via-purple-500 to-lavender-400 p-0.5 shadow-xl shadow-violet-500/30 flex items-center justify-center overflow-hidden border-t border-white/60">
                 <img
-                  src={player?.avatar_url || "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/trainers/1.png"}
+                  src={player?.avatar_url || "/profile-avatar.png"}
                   alt="Trainer"
                   className="w-full h-full object-cover"
                 />

@@ -77,7 +77,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       };
       tg.onEvent("themeChanged", handleThemeChange);
       return () => {
-        tg.offEvent("themeChanged", handleThemeChange);
+        tg.offEvent?.("themeChanged", handleThemeChange);
       };
     }
   }, []);

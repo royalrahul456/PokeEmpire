@@ -7,7 +7,19 @@ export async function GET(req: NextRequest) {
   const userId = searchParams.get("user_id") || "6593485710";
 
   try {
-    const memberRows = await queryDb(
+    const memberRows = await queryDb<{
+      guild_id: number;
+      role: string;
+      name: string;
+      tag: string;
+      owner_id: number;
+      treasury: number;
+      level: number;
+      created_at: string;
+      flag: string | null;
+      flag_locked: boolean | null;
+      owner_name: string | null;
+    }>(
       `SELECT gm.guild_id, gm.role, g.name, g.tag, g.owner_id, g.treasury, g.level, g.created_at, g.flag, g.flag_locked,
               u.nickname as owner_name
        FROM guild_members gm

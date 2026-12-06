@@ -119,7 +119,7 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({ player }) => {
               <div className="relative mb-2">
                 <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-slate-400 to-slate-200 p-0.5 shadow-lg shadow-slate-400/25 overflow-hidden border-t border-white/60">
                   <img
-                    src={top2?.avatar_url || "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/trainers/2.png"}
+                    src={top2?.avatar_url || "/profile-avatar.png"}
                     alt="Silver"
                     className="w-full h-full object-cover"
                   />
@@ -143,7 +143,7 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({ player }) => {
                 <Crown className="w-5 h-5 text-amber-400 absolute -top-5 left-1/2 -translate-x-1/2 animate-bounce" />
                 <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-500 via-yellow-400 to-amber-200 p-0.5 shadow-xl shadow-amber-500/35 overflow-hidden border-t border-white/80">
                   <img
-                    src={top1?.avatar_url || "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/trainers/1.png"}
+                    src={top1?.avatar_url || "/profile-avatar.png"}
                     alt="Gold"
                     className="w-full h-full object-cover"
                   />
@@ -166,7 +166,7 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({ player }) => {
               <div className="relative mb-2">
                 <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-700 to-amber-500 p-0.5 shadow-lg shadow-amber-700/25 overflow-hidden border-t border-white/50">
                   <img
-                    src={top3?.avatar_url || "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/trainers/1.png"}
+                    src={top3?.avatar_url || "/profile-avatar.png"}
                     alt="Bronze"
                     className="w-full h-full object-cover"
                   />
@@ -231,7 +231,7 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({ player }) => {
 
                   <div className="w-10 h-10 rounded-xl bg-violet-500/10 overflow-hidden flex items-center justify-center shrink-0 border-t border-white/40">
                     <img
-                      src={entry.avatar_url || "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/trainers/1.png"}
+                      src={entry.avatar_url || "/profile-avatar.png"}
                       alt={entry.nickname}
                       className="w-full h-full object-cover"
                     />

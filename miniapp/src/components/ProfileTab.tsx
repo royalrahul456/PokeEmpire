@@ -251,10 +251,11 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
       navigator.clipboard.writeText(botUrl).catch(() => {});
     }
 
-    if (typeof window !== "undefined" && (window as any).Telegram?.WebApp?.openTelegramLink) {
-      (window as any).Telegram.WebApp.openTelegramLink(tgShareUrl);
-    } else {
-      window.open(tgShareUrl, "_blank");
+    const tg = typeof window !== "undefined" ? (window as any).Telegram?.WebApp : null;
+    if (tg?.initData && tg?.openTelegramLink) {
+      tg.openTelegramLink(tgShareUrl);
+    } else if (typeof window !== "undefined") {
+      window.open(tgShareUrl, "_blank", "noopener,noreferrer");
     }
 
     showToast("📋 Referral link copied! Opening Telegram share...");

@@ -6,7 +6,8 @@ export interface BotMove {
   name: string;
   power: number;
   accuracy: number;
-  type?: string;
+  type: string;
+  priority?: number;
 }
 
 export interface PlayerProfile {
@@ -85,11 +86,47 @@ export interface ShopItem {
   shiny_rate?: string;
 }
 
+export interface PlayerSnapshot {
+  coins: number;
+  gems: number;
+  level: number;
+  xp: number;
+  next_level_xp: number;
+  pvp_wins: number;
+  pvp_losses: number;
+}
+
+export function mergePlayerSnapshot(
+  current: PlayerProfile | null,
+  snap: PlayerSnapshot | null
+): PlayerProfile | null {
+  if (!current || !snap) return current;
+  return {
+    ...current,
+    coins: snap.coins,
+    gems: snap.gems,
+    level: snap.level,
+    xp: snap.xp,
+    next_level_xp: snap.next_level_xp,
+    pvp_wins: snap.pvp_wins,
+    pvp_losses: snap.pvp_losses,
+  };
+}
+
+export interface BattleTurnEvent {
+  actor: "player" | "opponent" | "system";
+  kind: "attack" | "miss" | "crit" | "effective" | "faint" | "switch" | "info";
+  message: string;
+  damage?: number;
+  effectiveness?: number;
+}
+
 export interface PvpDuelSession {
   battle_id: string;
   user_id: number;
   opponent_name: string;
   opponent_avatar: string;
+  mode?: "ghost";
   bet: number;
   format_type: 3 | 6;
   player_team: PokemonItem[];
@@ -97,8 +134,9 @@ export interface PvpDuelSession {
   player_active_idx: number;
   opponent_active_idx: number;
   turn: number;
-  status: "IN_PROGRESS" | "VICTORY" | "DEFEAT";
+  status: "IN_PROGRESS" | "AWAITING_SWITCH" | "VICTORY" | "DEFEAT";
   combat_log: string[];
+  last_events?: BattleTurnEvent[];
   rewards?: {
     coins: number;
     xp: number;

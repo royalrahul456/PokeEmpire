@@ -1,7 +1,14 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { PlayerProfile, PokemonItem, PvpDuelSession, NavTab } from "@/types";
+import {
+  mergePlayerSnapshot,
+  NavTab,
+  PlayerProfile,
+  PlayerSnapshot,
+  PokemonItem,
+  PvpDuelSession,
+} from "@/types";
 import { Navigation } from "@/components/Navigation";
 import { HomeTab } from "@/components/HomeTab";
 import { BattleTab } from "@/components/BattleTab";
@@ -10,9 +17,13 @@ import { LeaderboardTab } from "@/components/LeaderboardTab";
 import { ProfileTab } from "@/components/ProfileTab";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { LiquidGlassScene } from "@/components/LiquidGlass";
-import { getTelegramWebApp, triggerTelegramHaptic } from "@/lib/telegram";
+import {
+  getTelegramInitDataHeader,
+  getTelegramWebApp,
+  triggerTelegramHaptic,
+} from "@/lib/telegram";
 import { useTheme } from "@/lib/themeContext";
-import { Sun, Moon, Palette } from "lucide-react";
+import { Palette } from "lucide-react";
 
 export default function PokeEmpireMiniApp() {
   const { theme, setTheme, resolvedTheme } = useTheme();
@@ -23,6 +34,7 @@ export default function PokeEmpireMiniApp() {
   const [loading, setLoading] = useState(true);
   const [isClaiming, setIsClaiming] = useState(false);
   const [isBattleActionLoading, setIsBattleActionLoading] = useState(false);
+  const [showForfeitConfirm, setShowForfeitConfirm] = useState(false);
   const [toastMessage, setToastMessage] = useState<string>("");
   const [telegramPhoto, setTelegramPhoto] = useState<string | null>(null);
   const [greeting, setGreeting] = useState<string>("Good Morning!");
@@ -96,6 +108,27 @@ export default function PokeEmpireMiniApp() {
           }
           setPlayer(authData.player);
           await loadUserData(authData.player.id);
+
+          try {
+            const activeRes = await fetch("/api/battle/active", {
+              headers: { ...getTelegramInitDataHeader() },
+            });
+            if (activeRes.ok) {
+              const activeData = (await activeRes.json()) as {
+                battle?: PvpDuelSession | null;
+                player?: PlayerSnapshot | null;
+              };
+              if (activeData.player) {
+                setPlayer((prev) => mergePlayerSnapshot(prev, activeData.player ?? null));
+              }
+              if (activeData.battle) {
+                setBattle(activeData.battle);
+                setActiveTab("battle");
+              }
+            }
+          } catch {
+            // Active battle check is best-effort on startup
+          }
         }
       } catch (err) {
         console.error("Auth verify error:", err);
@@ -107,19 +140,43 @@ export default function PokeEmpireMiniApp() {
     initApp();
   }, []);
 
-  // 2. Telegram BackButton synchronization
+  // 2. Telegram BackButton & ClosingConfirmation synchronization
   useEffect(() => {
     const tg = getTelegramWebApp();
-    if (!tg?.BackButton) return;
+    const isBattleActive =
+      battle !== null &&
+      (battle.status === "IN_PROGRESS" || battle.status === "AWAITING_SWITCH");
 
-    if (battle) {
+    if (isBattleActive) {
+      tg?.enableClosingConfirmation?.();
+    } else {
+      tg?.disableClosingConfirmation?.();
+    }
+
+    if (!tg?.BackButton) {
+      return () => {
+        tg?.disableClosingConfirmation?.();
+      };
+    }
+
+    if (isBattleActive) {
+      tg.BackButton.show();
+      const handleBack = () => {
+        setShowForfeitConfirm(true);
+      };
+      tg.BackButton.onClick(handleBack);
+      return () => {
+        tg.BackButton?.offClick(handleBack);
+        tg.disableClosingConfirmation?.();
+      };
+    } else if (battle) {
       tg.BackButton.show();
       const handleBack = () => {
         setBattle(null);
       };
       tg.BackButton.onClick(handleBack);
       return () => {
-        tg.BackButton.offClick(handleBack);
+        tg.BackButton?.offClick(handleBack);
       };
     } else if (activeTab !== "home") {
       tg.BackButton.show();
@@ -128,7 +185,7 @@ export default function PokeEmpireMiniApp() {
       };
       tg.BackButton.onClick(handleBack);
       return () => {
-        tg.BackButton.offClick(handleBack);
+        tg.BackButton?.offClick(handleBack);
       };
     } else {
       tg.BackButton.hide();
@@ -186,9 +243,28 @@ export default function PokeEmpireMiniApp() {
     }
   };
 
-  // Start PvP Duel
+  const fetchActiveBattle = async () => {
+    try {
+      const res = await fetch("/api/battle/active", {
+        headers: { ...getTelegramInitDataHeader() },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        battle?: PvpDuelSession | null;
+        player?: PlayerSnapshot | null;
+      };
+      if (data.player) {
+        setPlayer((prev) => mergePlayerSnapshot(prev, data.player ?? null));
+      }
+      setBattle(data.battle ?? null);
+    } catch {
+      // ignore
+    }
+  };
+
+  // Start Ghost / PvP Duel
   const handleStartBattle = async (bet: number, customTeam?: PokemonItem[]) => {
-    if (!player) return;
+    if (!player || isBattleActionLoading) return;
     triggerTelegramHaptic("medium");
 
     const teamToSend = customTeam && customTeam.length > 0 ? customTeam : roster.slice(0, 3);
@@ -202,129 +278,131 @@ export default function PokeEmpireMiniApp() {
       return;
     }
 
+    setIsBattleActionLoading(true);
     try {
       const res = await fetch("/api/battle/matchmake", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...getTelegramInitDataHeader(),
+        },
         body: JSON.stringify({
-          user_id: player.id,
           bet,
           team: teamToSend,
         }),
       });
 
-      const data = await res.json();
+      const data = (await res.json()) as {
+        battle?: PvpDuelSession;
+        resumed?: boolean;
+        player?: PlayerSnapshot | null;
+        error?: string;
+      };
+
       if (res.ok && data.battle) {
+        if (data.player) {
+          setPlayer((prev) => mergePlayerSnapshot(prev, data.player ?? null));
+        }
+        if (data.resumed) {
+          showToast("⚔️ Resuming your active duel!");
+        }
         setBattle(data.battle);
       } else {
         showToast(data.error || "Could not start battle");
       }
-    } catch (err: any) {
+    } catch {
       showToast("Network error initiating duel");
-    }
-  };
-
-  // Attack Action
-  const handleAttack = async (moveIndex: number) => {
-    if (!battle || battle.status !== "IN_PROGRESS" || isBattleActionLoading) return;
-    setIsBattleActionLoading(true);
-
-    try {
-      const res = await fetch("/api/battle/action", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          battle_id: battle.battle_id,
-          action_type: "attack",
-          move_index: moveIndex,
-        }),
-      });
-
-      const data = await res.json();
-      if (res.ok && data.battle) {
-        setBattle(data.battle);
-        if (data.battle.status === "VICTORY") {
-          triggerTelegramHaptic("success");
-          if (player && data.battle.rewards) {
-            setPlayer({
-              ...player,
-              coins: player.coins + data.battle.rewards.coins,
-              xp: player.xp + data.battle.rewards.xp,
-              pvp_wins: player.pvp_wins + 1,
-            });
-          }
-        } else if (data.battle.status === "DEFEAT") {
-          triggerTelegramHaptic("error");
-          if (player) {
-            setPlayer({
-              ...player,
-              coins: Math.max(0, player.coins - battle.bet),
-              pvp_losses: player.pvp_losses + 1,
-            });
-          }
-        }
-      }
-    } catch (e) {
-      showToast("Error executing move");
     } finally {
       setIsBattleActionLoading(false);
     }
   };
 
-  // Switch Action
-  const handleSwitch = async (switchIndex: number) => {
+  const dispatchBattleAction = async (
+    payload: {
+      action_type: "attack" | "switch" | "forfeit";
+      move_index?: number;
+      switch_idx?: number;
+    },
+    fallbackErrorMessage: string
+  ) => {
     if (!battle || isBattleActionLoading) return;
     setIsBattleActionLoading(true);
 
     try {
       const res = await fetch("/api/battle/action", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...getTelegramInitDataHeader(),
+        },
         body: JSON.stringify({
           battle_id: battle.battle_id,
-          action_type: "switch",
-          switch_index: switchIndex,
+          turn: battle.turn,
+          ...payload,
         }),
       });
 
-      const data = await res.json();
+      const data = (await res.json()) as {
+        battle?: PvpDuelSession;
+        player?: PlayerSnapshot | null;
+        error?: string;
+      };
+
       if (res.ok && data.battle) {
         setBattle(data.battle);
+        if (data.player) {
+          setPlayer((prev) => mergePlayerSnapshot(prev, data.player ?? null));
+        }
+        if (data.battle.status === "VICTORY") {
+          triggerTelegramHaptic("success");
+        } else if (data.battle.status === "DEFEAT") {
+          triggerTelegramHaptic("error");
+        }
+      } else if (res.status === 409) {
+        showToast(data.error || "Battle state synced");
+        if (data.battle) {
+          setBattle(data.battle);
+        } else {
+          await fetchActiveBattle();
+        }
+      } else if (res.status === 404 || res.status === 401 || res.status === 403) {
+        showToast(data.error || "Battle session unavailable");
+        await fetchActiveBattle();
+      } else {
+        showToast(data.error || fallbackErrorMessage);
       }
-    } catch (e) {
-      showToast("Could not switch Pokémon");
+    } catch {
+      showToast(fallbackErrorMessage);
     } finally {
       setIsBattleActionLoading(false);
     }
   };
 
+  // Attack Action
+  const handleAttack = async (moveIndex: number) => {
+    if (!battle || battle.status !== "IN_PROGRESS") return;
+    await dispatchBattleAction(
+      { action_type: "attack", move_index: moveIndex },
+      "Error executing move"
+    );
+  };
+
+  // Switch Action
+  const handleSwitch = async (switchIndex: number) => {
+    if (!battle || (battle.status !== "IN_PROGRESS" && battle.status !== "AWAITING_SWITCH")) {
+      return;
+    }
+    await dispatchBattleAction(
+      { action_type: "switch", switch_idx: switchIndex },
+      "Could not switch Pokémon"
+    );
+  };
+
   // Forfeit Action
   const handleForfeit = async () => {
     if (!battle) return;
-    try {
-      const res = await fetch("/api/battle/action", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          battle_id: battle.battle_id,
-          action_type: "forfeit",
-        }),
-      });
-
-      const data = await res.json();
-      if (res.ok && data.battle) {
-        setBattle(data.battle);
-        if (player && battle.bet > 0) {
-          setPlayer({
-            ...player,
-            coins: Math.max(0, player.coins - battle.bet),
-            pvp_losses: player.pvp_losses + 1,
-          });
-        }
-      }
-    } catch (e) {
-      setBattle({ ...battle, status: "DEFEAT" });
-    }
+    setShowForfeitConfirm(false);
+    await dispatchBattleAction({ action_type: "forfeit" }, "Could not forfeit duel");
   };
 
   if (loading) {
@@ -456,6 +534,35 @@ export default function PokeEmpireMiniApp() {
           <ProfileTab player={player} roster={roster} onRefreshPlayer={refreshPlayer} />
         )}
       </div>
+
+      {/* FORFEIT CONFIRMATION MODAL */}
+      {showForfeitConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
+          <div className="w-full max-w-xs rounded-2xl p-5 space-y-4 border border-slate-200 dark:border-white/10 shadow-2xl text-center">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              Forfeit this duel?
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Forfeit this duel? You will lose your wager.
+            </p>
+            <div className="flex space-x-2">
+              <button
+                onClick={() => setShowForfeitConfirm(false)}
+                className="flex-1 py-2.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-[#1a1e2b] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 active:scale-95 transition"
+              >
+                Stay in Duel
+              </button>
+              <button
+                onClick={() => void handleForfeit()}
+                disabled={isBattleActionLoading}
+                className="flex-1 py-2.5 rounded-xl text-xs font-bold bg-red-500 text-white active:scale-95 disabled:opacity-50 transition"
+              >
+                Forfeit
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ============================================================== */}
       {/* FLOATING 5-TAB NAVIGATION DOCK (Apple VisionOS LiquidGlass)     */}

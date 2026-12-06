@@ -7,7 +7,30 @@ export async function GET(req: NextRequest) {
   const userId = searchParams.get("user_id") || "6593485710";
 
   try {
-    const rows = await queryDb(
+    const rows = await queryDb<{
+      id: number;
+      username: string | null;
+      nickname: string | null;
+      avatar_url: string | null;
+      coins: number;
+      poke_gems: number;
+      trainer_level: number;
+      trainer_xp: number;
+      current_streak: number;
+      best_streak: number;
+      last_daily_at: string | null;
+      pokemon_count: number;
+      guild_id: number | null;
+      guild_name: string | null;
+      guild_tag: string | null;
+      guild_role: string | null;
+      is_vip: boolean | null;
+      vip_tier: string | null;
+      battle_wins: number | null;
+      battle_losses: number | null;
+      pvp_wins?: number | null;
+      pvp_losses?: number | null;
+    }>(
       `SELECT u.*, g.id as guild_id, g.name as guild_name, g.tag as guild_tag, gm.role as guild_role,
               (SELECT COUNT(*) FROM user_pokemon WHERE user_id = u.id) as pokemon_count
        FROM users u
@@ -58,8 +81,8 @@ export async function GET(req: NextRequest) {
       guild_role: u.guild_role || null,
       is_vip: Boolean(u.is_vip),
       vip_tier: u.vip_tier || null,
-      pvp_wins: Number(u.pvp_wins || 0),
-      pvp_losses: Number(u.pvp_losses || 0),
+      pvp_wins: Number(u.battle_wins ?? u.pvp_wins ?? 0),
+      pvp_losses: Number(u.battle_losses ?? u.pvp_losses ?? 0),
     };
 
     return NextResponse.json({ player });

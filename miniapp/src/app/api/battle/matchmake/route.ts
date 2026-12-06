@@ -1,139 +1,214 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getPokemonMoves } from "@/lib/battleEngine";
-import { queryDb } from "@/lib/db";
-import { PvpDuelSession, PokemonItem } from "@/types";
+import { authenticateBattleRequest } from "@/lib/telegram";
+import { isDatabaseConfigured, queryDb } from "@/lib/db";
+import { createBattleWithEscrow } from "@/lib/battleStore";
+import { ALLOWED_BETS, getPokemonMovesByTypes } from "@/lib/battleEngine";
+import {
+  buildPokemonItemFromRow,
+  calculatePokemonStats,
+  DbPokemonRow,
+  resolvePokemonTypes,
+} from "@/lib/stats";
+import { PokemonItem, PvpDuelSession } from "@/types";
 
-// In-memory active battle sessions cache
-export const ACTIVE_BATTLES = new Map<string, PvpDuelSession>();
+interface MatchmakeBody {
+  bet?: number;
+  team?: PokemonItem[];
+}
+
+interface GhostOwnerRow {
+  user_id: number | string;
+  username: string | null;
+  nickname: string | null;
+}
+
+function normalizePlayerPokemon(mon: PokemonItem): PokemonItem {
+  const types = resolvePokemonTypes(mon.name, mon.types);
+  const stats = calculatePokemonStats(
+    mon.level || 15,
+    mon.iv_hp,
+    mon.iv_atk,
+    mon.iv_def,
+    mon.iv_spd
+  );
+  return {
+    ...mon,
+    types,
+    ...stats,
+    moves: getPokemonMovesByTypes(types),
+    fainted: false,
+  };
+}
+
+function buildFallbackGhostTeam(avgLevel: number): PokemonItem[] {
+  const templates: Array<{
+    id: number;
+    pokemon_id: number;
+    name: string;
+    rarity: PokemonItem["rarity"];
+    types: string[];
+    is_shiny: boolean;
+  }> = [
+    { id: 901, pokemon_id: 130, name: "Gyarados", rarity: "Rare", types: ["Water", "Flying"], is_shiny: false },
+    { id: 902, pokemon_id: 59, name: "Arcanine", rarity: "Rare", types: ["Fire"], is_shiny: false },
+    { id: 903, pokemon_id: 94, name: "Gengar", rarity: "Epic", types: ["Ghost", "Poison"], is_shiny: true },
+  ];
+
+  return templates.map((tpl, idx) => {
+    const level = Math.max(5, Math.round(avgLevel * (0.95 + idx * 0.04)));
+    const stats = calculatePokemonStats(level, 22, 24, 21, 25);
+    return {
+      id: tpl.id,
+      pokemon_id: tpl.pokemon_id,
+      name: tpl.name,
+      rarity: tpl.rarity,
+      generation: 1,
+      level,
+      xp: 120,
+      types: tpl.types,
+      ...stats,
+      iv_hp: 22,
+      iv_atk: 24,
+      iv_def: 21,
+      iv_spd: 25,
+      moves: getPokemonMovesByTypes(tpl.types),
+      image_url: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${tpl.pokemon_id}.png`,
+      is_shiny: tpl.is_shiny,
+      fainted: false,
+    };
+  });
+}
+
+async function loadGhostOpponent(
+  excludeUserId: number,
+  playerAvgLevel: number
+): Promise<{ name: string; team: PokemonItem[] }> {
+  if (!isDatabaseConfigured()) {
+    return {
+      name: "Cynthia (Ghost)",
+      team: buildFallbackGhostTeam(playerAvgLevel),
+    };
+  }
+
+  try {
+    const owners = await queryDb<GhostOwnerRow>(
+      `SELECT u.id as user_id, u.username, u.nickname
+       FROM users u
+       WHERE u.id <> $1
+         AND (SELECT COUNT(*) FROM user_pokemon up WHERE up.user_id = u.id) >= 3
+       ORDER BY RANDOM()
+       LIMIT 1`,
+      [excludeUserId]
+    );
+
+    if (owners.length > 0) {
+      const owner = owners[0];
+      const rows = await queryDb<DbPokemonRow>(
+        `SELECT up.id as up_id, up.pokemon_id, up.nickname, up.level, up.xp,
+                up.iv_hp, up.iv_atk, up.iv_def, up.iv_spd, up.is_shiny, up.is_amv,
+                p.name, p.rarity, p.generation, p.image_url
+         FROM user_pokemon up
+         JOIN pokemon p ON p.id = up.pokemon_id
+         WHERE up.user_id = $1
+         ORDER BY up.level DESC, up.id DESC
+         LIMIT 3`,
+        [owner.user_id]
+      );
+
+      if (rows.length >= 3) {
+        const minLevel = Math.max(1, Math.floor(playerAvgLevel * 0.9));
+        const maxLevel = Math.max(minLevel, Math.ceil(playerAvgLevel * 1.1));
+        const team = rows.map((r) => {
+          const rawLevel = Number(r.level || 15);
+          const cappedLevel = Math.min(maxLevel, Math.max(minLevel, rawLevel));
+          return buildPokemonItemFromRow(r, cappedLevel);
+        });
+        const displayName = owner.nickname || owner.username || `Trainer_${owner.user_id}`;
+        return { name: displayName, team };
+      }
+    }
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn("Ghost opponent lookup fallback:", message);
+  }
+
+  return {
+    name: "Rival Gary (Ghost)",
+    team: buildFallbackGhostTeam(playerAvgLevel),
+  };
+}
 
 export async function POST(req: NextRequest) {
+  const auth = authenticateBattleRequest(req);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
   try {
-    const { user_id, bet = 0, team } = await req.json();
+    const body = (await req.json()) as MatchmakeBody;
+    const bet = Number(body.bet ?? 0);
 
-    if (!team || team.length === 0) {
-      return NextResponse.json({ error: "Select at least 1 Pokémon to battle!" }, { status: 400 });
-    }
-
-    const playerTeam: PokemonItem[] = JSON.parse(JSON.stringify(team)).map((p: PokemonItem) => ({
-      ...p,
-      fainted: false,
-      hp: p.max_hp || p.hp,
-      moves: p.moves && p.moves.length > 0 ? p.moves : getPokemonMoves(p.name),
-    }));
-
-    // Find a rival trainer from DB or fallback
-    let rivalName = "Rival Gary";
-    try {
-      const rows = await queryDb(
-        `SELECT id, username, nickname FROM users WHERE id != $1 ORDER BY RANDOM() LIMIT 1`,
-        [user_id]
+    if (!ALLOWED_BETS.includes(bet as (typeof ALLOWED_BETS)[number])) {
+      return NextResponse.json(
+        { error: "Invalid wager amount. Allowed bets: 0, 500, 1000, 5000." },
+        { status: 400 }
       );
-      if (rows && rows.length > 0) {
-        rivalName = rows[0].nickname || rows[0].username || "Rival Gary";
-      }
-    } catch (e) {
-      // Fallback
     }
 
-    // Opponent 3-Pokemon squad matching bot
-    const opponentTeam: PokemonItem[] = [
-      {
-        id: 901,
-        pokemon_id: 130,
-        name: "Gyarados",
-        rarity: "Rare",
-        generation: 1,
-        level: 30,
-        xp: 150,
-        types: ["Water", "Flying"],
-        hp: 120,
-        max_hp: 120,
-        atk: 105,
-        def: 80,
-        spd: 85,
-        iv_hp: 25,
-        iv_atk: 28,
-        iv_def: 24,
-        iv_spd: 26,
-        moves: getPokemonMoves("Gyarados"),
-        image_url: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/130.png",
-        is_shiny: false,
-        fainted: false,
-      },
-      {
-        id: 902,
-        pokemon_id: 59,
-        name: "Arcanine",
-        rarity: "Rare",
-        generation: 1,
-        level: 31,
-        xp: 160,
-        types: ["Fire"],
-        hp: 125,
-        max_hp: 125,
-        atk: 110,
-        def: 80,
-        spd: 95,
-        iv_hp: 26,
-        iv_atk: 29,
-        iv_def: 25,
-        iv_spd: 28,
-        moves: getPokemonMoves("Arcanine"),
-        image_url: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/59.png",
-        is_shiny: false,
-        fainted: false,
-      },
-      {
-        id: 903,
-        pokemon_id: 94,
-        name: "Gengar",
-        rarity: "Epic",
-        generation: 1,
-        level: 32,
-        xp: 175,
-        types: ["Ghost", "Poison"],
-        hp: 110,
-        max_hp: 110,
-        atk: 115,
-        def: 75,
-        spd: 110,
-        iv_hp: 22,
-        iv_atk: 31,
-        iv_def: 20,
-        iv_spd: 30,
-        moves: getPokemonMoves("Gengar"),
-        image_url: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/94.png",
-        is_shiny: true,
-        fainted: false,
-      },
-    ];
+    const rawTeam = Array.isArray(body.team) ? body.team.slice(0, 3) : [];
+    if (rawTeam.length === 0) {
+      return NextResponse.json(
+        { error: "At least 1 Pokémon is required to start a duel." },
+        { status: 400 }
+      );
+    }
 
-    const battleId = `battle_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    const duelSession: PvpDuelSession = {
-      battle_id: battleId,
-      user_id,
-      opponent_name: rivalName,
-      opponent_avatar: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/trainers/1.png",
-      bet: Number(bet) || 0,
-      format_type: 3,
-      player_team: playerTeam,
-      opponent_team: opponentTeam,
-      player_active_idx: 0,
-      opponent_active_idx: 0,
-      turn: 1,
-      status: "IN_PROGRESS",
-      combat_log: [
-        `⚔️ PvP Duel started against ${rivalName}!`,
-        bet > 0 ? `💰 Pot: ${(bet * 2).toLocaleString()} Coins (${bet.toLocaleString()} wagered each)` : `🤝 Friendly duel (no wager)`,
-        `▶️ You sent out ${playerTeam[0].name}!`,
-        `▶️ ${rivalName} sent out ${opponentTeam[0].name}!`,
-      ],
-    };
+    const playerTeam = rawTeam.map(normalizePlayerPokemon);
+    const avgLevel =
+      playerTeam.reduce((sum, m) => sum + (m.level || 15), 0) / playerTeam.length;
 
-    ACTIVE_BATTLES.set(battleId, duelSession);
+    const result = await createBattleWithEscrow(auth.userId, bet, async () => {
+      const ghost = await loadGhostOpponent(auth.userId, avgLevel);
+      const battleId = `battle_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
-    return NextResponse.json({ battle: duelSession });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+      const session: PvpDuelSession = {
+        battle_id: battleId,
+        user_id: auth.userId,
+        opponent_name: ghost.name,
+        opponent_avatar: "/profile-avatar.png",
+        mode: "ghost",
+        bet,
+        format_type: 3,
+        player_team: playerTeam,
+        opponent_team: ghost.team,
+        player_active_idx: 0,
+        opponent_active_idx: 0,
+        turn: 1,
+        status: "IN_PROGRESS",
+        combat_log: [
+          `👻 Ghost Duel started against ${ghost.name}!`,
+          bet > 0
+            ? `💰 Pot: ${(bet * 2).toLocaleString()} Coins (${bet.toLocaleString()} escrowed)`
+            : `🤝 Friendly Ghost Duel (no wager)`,
+          `▶️ You sent out ${playerTeam[0].name}!`,
+          `▶️ ${ghost.name} sent out ${ghost.team[0].name}!`,
+        ],
+        last_events: [],
+      };
+      return session;
+    });
+
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: result.status });
+    }
+
+    return NextResponse.json({
+      battle: result.battle,
+      resumed: result.resumed,
+      player: result.player,
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Failed to start duel";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

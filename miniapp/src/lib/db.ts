@@ -1,20 +1,26 @@
-import { Pool } from "pg";
-
-// Prevent node ssl rejection for cloud poolers
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-
-const rawDbUrl =
-  process.env.DATABASE_URL ||
-  process.env.SUPABASE_DB_URL ||
-  "postgresql://postgres.dlxlqrerxplqevvutgsn:rahulmahadevpachpute@aws-0-ap-southeast-2.pooler.supabase.com:6543/postgres?sslmode=require";
-
-// Clean sslmode query param so it doesn't conflict with custom ssl config
-const cleanDbUrl = rawDbUrl.replace("?sslmode=require", "").replace("&sslmode=require", "");
+import { Pool, PoolClient, QueryResultRow } from "pg";
 
 let pool: Pool | null = null;
 
+function getDatabaseUrl(): string {
+  const rawDbUrl = process.env.DATABASE_URL || process.env.SUPABASE_DB_URL;
+  if (!rawDbUrl) {
+    throw new Error(
+      "Missing DATABASE_URL environment variable. Set DATABASE_URL in .env.local or your deployment environment."
+    );
+  }
+  return rawDbUrl
+    .replace("?sslmode=require", "")
+    .replace("&sslmode=require", "");
+}
+
+export function isDatabaseConfigured(): boolean {
+  return Boolean(process.env.DATABASE_URL || process.env.SUPABASE_DB_URL);
+}
+
 export function getDbPool(): Pool {
   if (!pool) {
+    const cleanDbUrl = getDatabaseUrl();
     pool = new Pool({
       connectionString: cleanDbUrl,
       ssl: {
@@ -22,7 +28,8 @@ export function getDbPool(): Pool {
       },
       max: 10,
       idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 5000,
+      connectionTimeoutMillis: 15000,
+      keepAlive: true,
     });
 
     pool.on("error", (err) => {
@@ -33,15 +40,40 @@ export function getDbPool(): Pool {
 }
 
 /**
- * Execute query safely with connection timeout and fallback.
+ * Execute a parameterized query against PostgreSQL.
  */
-export async function queryDb<T = any>(text: string, params?: any[]): Promise<T[]> {
+export async function queryDb<T extends QueryResultRow = Record<string, unknown>>(
+  text: string,
+  params?: unknown[]
+): Promise<T[]> {
   try {
     const p = getDbPool();
-    const res = await p.query(text, params);
+    const res = await p.query<T>(text, params);
     return res.rows;
-  } catch (error: any) {
-    console.warn("Database query failed (using in-memory fallback):", error.message);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn("Database query failed:", message);
     throw error;
+  }
+}
+
+/**
+ * Execute a callback inside a PostgreSQL transaction (BEGIN / COMMIT / ROLLBACK).
+ */
+export async function withTransaction<T>(
+  fn: (client: PoolClient) => Promise<T>
+): Promise<T> {
+  const p = getDbPool();
+  const client = await p.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await fn(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
   }
 }

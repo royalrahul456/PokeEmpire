@@ -1,21 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyTelegramInitData } from "@/lib/telegram";
+import { getTelegramBotToken, TelegramUserData, verifyTelegramInitData } from "@/lib/telegram";
 import { queryDb } from "@/lib/db";
 import { PlayerProfile } from "@/types";
-
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || process.env.BOT_TOKEN || "8733227680:AAGHijvxZqpXKugVkJS2AszYIIRkkgG6K8g";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { init_data, mock_user_id, mock_username, mock_nickname } = body;
 
-    let tgUser: any = null;
-    if (init_data && BOT_TOKEN) {
-      const res = verifyTelegramInitData(init_data, BOT_TOKEN);
+    let tgUser: TelegramUserData | null = null;
+    if (init_data) {
+      const botToken = getTelegramBotToken();
+      const res = verifyTelegramInitData(init_data, botToken);
       if (res.isValid && res.user) {
         tgUser = res.user;
+      } else if (process.env.NODE_ENV === "production") {
+        return NextResponse.json({ error: "Invalid Telegram initData" }, { status: 401 });
       }
+    } else if (process.env.NODE_ENV === "production") {
+      return NextResponse.json({ error: "Telegram initData required" }, { status: 401 });
     }
 
     const userId = tgUser?.id || mock_user_id || 6593485710;
@@ -130,8 +133,8 @@ export async function POST(req: NextRequest) {
       guild_role: guildInfo?.role || null,
       is_vip: Boolean(dbUser.is_vip),
       vip_tier: dbUser.vip_tier || null,
-      pvp_wins: Number(dbUser.pvp_wins || 0),
-      pvp_losses: Number(dbUser.pvp_losses || 0),
+      pvp_wins: Number(dbUser.battle_wins ?? dbUser.pvp_wins ?? 0),
+      pvp_losses: Number(dbUser.battle_losses ?? dbUser.pvp_losses ?? 0),
     };
 
     return NextResponse.json({

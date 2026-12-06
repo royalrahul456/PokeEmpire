@@ -2,6 +2,33 @@ import { NextRequest, NextResponse } from "next/server";
 import { queryDb } from "@/lib/db";
 import { LeaderboardEntry } from "@/types";
 
+function getFallbackEntries(type: string): LeaderboardEntry[] {
+  if (type === "guilds") {
+    return [
+      { rank: 1, id: 101, username: "[MYTH] Dragon Legion", nickname: "Dragon Legion", level: 5, score: 2500000, sub_label: "28 Members", badge_emoji: "🥇" },
+      { rank: 2, id: 102, username: "[ELEC] Lightning Clan", nickname: "Lightning Clan", level: 4, score: 1450000, sub_label: "24 Members", badge_emoji: "🥈" },
+      { rank: 3, id: 103, username: "[SHDW] Shadow Syndicate", nickname: "Shadow Syndicate", level: 4, score: 980000, sub_label: "19 Members", badge_emoji: "🥉" },
+    ];
+  } else if (type === "catches") {
+    return [
+      { rank: 1, id: 1, username: "RedChampion", nickname: "Red", avatar_url: "/profile-avatar.png", level: 50, score: 385, sub_label: "Catches", badge_emoji: "🥇" },
+      { rank: 2, id: 2, username: "BlueOak", nickname: "Blue", avatar_url: "/profile-avatar.png", level: 48, score: 342, sub_label: "Catches", badge_emoji: "🥈" },
+      { rank: 3, id: 3, username: "CynthiaSinnoh", nickname: "Cynthia", avatar_url: "/profile-avatar.png", level: 46, score: 310, sub_label: "Catches", badge_emoji: "🥉" },
+    ];
+  } else if (type === "streak") {
+    return [
+      { rank: 1, id: 1, username: "RedChampion", nickname: "Red", avatar_url: "/profile-avatar.png", level: 50, score: 45, sub_label: "Day Streak", badge_emoji: "🥇" },
+      { rank: 2, id: 2, username: "BlueOak", nickname: "Blue", avatar_url: "/profile-avatar.png", level: 48, score: 38, sub_label: "Day Streak", badge_emoji: "🥈" },
+      { rank: 3, id: 3, username: "CynthiaSinnoh", nickname: "Cynthia", avatar_url: "/profile-avatar.png", level: 46, score: 29, sub_label: "Day Streak", badge_emoji: "🥉" },
+    ];
+  }
+  return [
+    { rank: 1, id: 1, username: "RedChampion", nickname: "Red", avatar_url: "/profile-avatar.png", level: 50, score: 450000, sub_label: "Coins", badge_emoji: "🥇" },
+    { rank: 2, id: 2, username: "BlueOak", nickname: "Blue", avatar_url: "/profile-avatar.png", level: 48, score: 320000, sub_label: "Coins", badge_emoji: "🥈" },
+    { rank: 3, id: 3, username: "CynthiaSinnoh", nickname: "Cynthia", avatar_url: "/profile-avatar.png", level: 46, score: 280000, sub_label: "Coins", badge_emoji: "🥉" },
+  ];
+}
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const type = searchParams.get("type") || "coins";
@@ -45,7 +72,7 @@ export async function GET(req: NextRequest) {
           id: Number(r.id),
           username: r.username || `Trainer_${r.id}`,
           nickname: r.nickname || "Trainer",
-          avatar_url: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/trainers/${(idx % 2) + 1}.png`,
+          avatar_url: "/profile-avatar.png",
           level: Number(r.level || 1),
           score: Number(r.score || 0),
           sub_label: "Catches",
@@ -65,7 +92,7 @@ export async function GET(req: NextRequest) {
           id: Number(r.id),
           username: r.username || `Trainer_${r.id}`,
           nickname: r.nickname || "Trainer",
-          avatar_url: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/trainers/${(idx % 2) + 1}.png`,
+          avatar_url: "/profile-avatar.png",
           level: Number(r.level || 1),
           score: Number(r.score || 0),
           sub_label: "Day Streak",
@@ -86,7 +113,7 @@ export async function GET(req: NextRequest) {
           id: Number(r.id),
           username: r.username || `Trainer_${r.id}`,
           nickname: r.nickname || "Trainer",
-          avatar_url: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/trainers/${(idx % 2) + 1}.png`,
+          avatar_url: "/profile-avatar.png",
           level: Number(r.level || 1),
           score: Number(r.score || 0),
           sub_label: "Coins",
@@ -97,35 +124,11 @@ export async function GET(req: NextRequest) {
 
     // Resilient fallback entries if database is empty
     if (!entries || entries.length === 0) {
-      if (type === "guilds") {
-        entries = [
-          { rank: 1, id: 101, username: "[MYTH] Dragon Legion", nickname: "Dragon Legion", level: 5, score: 2500000, sub_label: "28 Members", badge_emoji: "🥇" },
-          { rank: 2, id: 102, username: "[ELEC] Lightning Clan", nickname: "Lightning Clan", level: 4, score: 1450000, sub_label: "24 Members", badge_emoji: "🥈" },
-          { rank: 3, id: 103, username: "[SHDW] Shadow Syndicate", nickname: "Shadow Syndicate", level: 4, score: 980000, sub_label: "19 Members", badge_emoji: "🥉" },
-        ];
-      } else if (type === "catches") {
-        entries = [
-          { rank: 1, id: 1, username: "RedChampion", nickname: "Red", avatar_url: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/trainers/1.png", level: 50, score: 385, sub_label: "Catches", badge_emoji: "🥇" },
-          { rank: 2, id: 2, username: "BlueOak", nickname: "Blue", avatar_url: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/trainers/2.png", level: 48, score: 342, sub_label: "Catches", badge_emoji: "🥈" },
-          { rank: 3, id: 3, username: "CynthiaSinnoh", nickname: "Cynthia", avatar_url: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/trainers/1.png", level: 46, score: 310, sub_label: "Catches", badge_emoji: "🥉" },
-        ];
-      } else if (type === "streak") {
-        entries = [
-          { rank: 1, id: 1, username: "RedChampion", nickname: "Red", avatar_url: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/trainers/1.png", level: 50, score: 45, sub_label: "Day Streak", badge_emoji: "🥇" },
-          { rank: 2, id: 2, username: "BlueOak", nickname: "Blue", avatar_url: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/trainers/2.png", level: 48, score: 38, sub_label: "Day Streak", badge_emoji: "🥈" },
-          { rank: 3, id: 3, username: "CynthiaSinnoh", nickname: "Cynthia", avatar_url: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/trainers/1.png", level: 46, score: 29, sub_label: "Day Streak", badge_emoji: "🥉" },
-        ];
-      } else {
-        entries = [
-          { rank: 1, id: 1, username: "RedChampion", nickname: "Red", avatar_url: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/trainers/1.png", level: 50, score: 450000, sub_label: "Coins", badge_emoji: "🥇" },
-          { rank: 2, id: 2, username: "BlueOak", nickname: "Blue", avatar_url: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/trainers/2.png", level: 48, score: 320000, sub_label: "Coins", badge_emoji: "🥈" },
-          { rank: 3, id: 3, username: "CynthiaSinnoh", nickname: "Cynthia", avatar_url: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/trainers/1.png", level: 46, score: 280000, sub_label: "Coins", badge_emoji: "🥉" },
-        ];
-      }
+      entries = getFallbackEntries(type);
     }
 
     return NextResponse.json({ entries });
   } catch (err: any) {
-    return NextResponse.json({ entries: [] });
+    return NextResponse.json({ entries: getFallbackEntries(type) });
   }
 }

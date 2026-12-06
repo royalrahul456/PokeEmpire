@@ -45,3 +45,16 @@ export function formatDate(value?: string | Date | null): string {
     day: "numeric",
   });
 }
+
+/**
+ * Escapes HTML special characters for Telegram Bot API parse_mode="HTML".
+ */
+export function escapeHtml(value?: string | number | null): string {
+  if (value === null || value === undefined) return "";
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}

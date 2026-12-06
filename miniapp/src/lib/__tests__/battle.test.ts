@@ -2,10 +2,20 @@ import { describe, expect, it, vi } from "vitest";
 import {
   calculatePvpDamage,
   calculateTurn,
+  DAILY_REWARDED_PVP_WIN_CAP,
+  FRIENDLY_DUEL_PAYOUT,
   getPokemonMovesByTypes,
   getTypeEffectiveness,
+  MAX_PVP_TURNS,
 } from "../battleEngine";
-import { createBattleWithEscrow, settleBattleInTx } from "../battleStore";
+import {
+  createBattleWithEscrow,
+  getActiveBattleForUser,
+  resetDevBattleStoreForTest,
+  setDevBattleUpdatedAtForTest,
+  settleBattleInTx,
+} from "../battleStore";
+import { escapeHtml } from "../text";
 import { PokemonItem, PvpDuelSession } from "@/types";
 
 function makeMon(overrides: Partial<PokemonItem> = {}): PokemonItem {
@@ -160,18 +170,40 @@ describe("battleEngine", () => {
     expect(after.status).toBe("DEFEAT");
     expect(after.player_team[1].fainted).toBe(true);
   });
+
+  it("ends the duel as DEFEAT after MAX_PVP_TURNS (60 turns)", () => {
+    const session = makeSession({
+      turn: MAX_PVP_TURNS,
+      player_team: [
+        makeMon({ id: 1, name: "TankA", hp: 5000, max_hp: 5000, atk: 10, def: 200 }),
+      ],
+      opponent_team: [
+        makeMon({ id: 10, name: "TankB", hp: 5000, max_hp: 5000, atk: 10, def: 200 }),
+      ],
+    });
+
+    const after = calculateTurn(session, { type: "attack", moveIndex: 0 }, () => 0.5);
+    expect(after.turn).toBe(MAX_PVP_TURNS + 1);
+    expect(after.status).toBe("DEFEAT");
+    expect(after.rewards?.coins).toBe(0);
+    expect(after.combat_log.some((line) => line.includes("Duel timed out"))).toBe(true);
+  });
 });
 
-describe("battleStore escrow & idempotent settlement", () => {
-  it("rejects escrow when bet exceeds player balance and settles victory at most once", async () => {
+describe("escapeHtml notification safety", () => {
+  it("escapes <b> and & in user-controlled nicknames", () => {
+    expect(escapeHtml("<b>Ash & Misty</b>")).toBe("&lt;b&gt;Ash &amp; Misty&lt;/b&gt;");
+  });
+});
+
+describe("battleStore escrow, caps, abandonment & idempotent settlement", () => {
+  it("rejects escrow when bet exceeds player balance, settles once, and enforces daily win cap", async () => {
     const origDbUrl = process.env.DATABASE_URL;
-    const origSupaUrl = process.env.SUPABASE_DB_URL;
     delete process.env.DATABASE_URL;
-    delete process.env.SUPABASE_DB_URL;
+    resetDevBattleStoreForTest();
 
     try {
       const userId = 777001;
-      // Dev fallback starts with 1500 coins; betting 5000 must fail
       const tooHigh = await createBattleWithEscrow(userId, 5000, async () =>
         makeSession({ battle_id: "b_fail", user_id: userId, bet: 5000 })
       );
@@ -181,32 +213,67 @@ describe("battleStore escrow & idempotent settlement", () => {
         expect(tooHigh.error).toBe("Not enough coins");
       }
 
-      // Valid bet of 500 escrows down to 1000
-      const created = await createBattleWithEscrow(userId, 500, async () =>
-        makeSession({ battle_id: "b_win", user_id: userId, bet: 500 })
-      );
-      expect(created.ok).toBe(true);
-      if (created.ok) {
-        expect(created.player?.coins).toBe(1000);
-
-        const wonState: PvpDuelSession = {
-          ...created.battle,
-          status: "VICTORY",
-          rewards: { coins: 1000, xp: 150 },
-        };
-
-        const firstSettle = await settleBattleInTx(null, "b_win", userId, wonState);
-        expect(firstSettle.settledNow).toBe(true);
-        expect(firstSettle.player?.coins).toBe(2000);
-
-        // Second settlement call must be a no-op
-        const secondSettle = await settleBattleInTx(null, "b_win", userId, wonState);
-        expect(secondSettle.settledNow).toBe(false);
-        expect(secondSettle.player?.coins).toBe(2000);
+      // 10 rewarded friendly wins pay FRIENDLY_DUEL_PAYOUT (100) each; 11th pays 0
+      for (let i = 1; i <= DAILY_REWARDED_PVP_WIN_CAP + 1; i++) {
+        const battleId = `b_cap_${i}`;
+        const created = await createBattleWithEscrow(userId, 0, async () =>
+          makeSession({ battle_id: battleId, user_id: userId, bet: 0 })
+        );
+        expect(created.ok).toBe(true);
+        if (created.ok) {
+          const wonState: PvpDuelSession = {
+            ...created.battle,
+            status: "VICTORY",
+          };
+          const settled = await settleBattleInTx(null, battleId, userId, wonState);
+          expect(settled.settledNow).toBe(true);
+          if (i <= DAILY_REWARDED_PVP_WIN_CAP) {
+            expect(wonState.reward_capped).toBe(false);
+            expect(wonState.rewards?.coins).toBe(FRIENDLY_DUEL_PAYOUT);
+          } else {
+            expect(wonState.reward_capped).toBe(true);
+            expect(wonState.rewards?.coins).toBe(0);
+          }
+          // Second settle call is a no-op
+          const dup = await settleBattleInTx(null, battleId, userId, wonState);
+          expect(dup.settledNow).toBe(false);
+        }
       }
     } finally {
       if (origDbUrl) process.env.DATABASE_URL = origDbUrl;
-      if (origSupaUrl) process.env.SUPABASE_DB_URL = origSupaUrl;
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("settles expired (30+ min) abandoned battles as DEFEAT", async () => {
+    const origDbUrl = process.env.DATABASE_URL;
+    delete process.env.DATABASE_URL;
+    resetDevBattleStoreForTest();
+
+    try {
+      const userId = 777002;
+      const created = await createBattleWithEscrow(userId, 500, async () =>
+        makeSession({ battle_id: "b_expired", user_id: userId, bet: 500 })
+      );
+      expect(created.ok).toBe(true);
+      // Age battle by 31 minutes
+      setDevBattleUpdatedAtForTest("b_expired", Date.now() - 31 * 60 * 1000);
+
+      const active = await getActiveBattleForUser(userId);
+      expect(active).toBeNull();
+
+      // New battle can now be created and previous loss was recorded
+      const next = await createBattleWithEscrow(userId, 0, async () =>
+        makeSession({ battle_id: "b_after_exp", user_id: userId, bet: 0 })
+      );
+      expect(next.ok).toBe(true);
+      if (next.ok) {
+        expect(next.resumed).toBe(false);
+        expect(next.player?.pvp_losses).toBe(1);
+        expect(next.player?.coins).toBe(1000);
+      }
+    } finally {
+      if (origDbUrl) process.env.DATABASE_URL = origDbUrl;
       vi.restoreAllMocks();
     }
   });

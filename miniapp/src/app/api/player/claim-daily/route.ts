@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { recordTransaction } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
-import { queryDb } from "@/lib/db";
+import { withTransaction } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
-  const auth = requireUser(req);
+  const auth = await requireUser(req);
   if (!auth.ok) return auth.response;
 
   // Match UI & bot range (250-550 coins)
@@ -13,66 +14,95 @@ export async function POST(req: NextRequest) {
   const rewardGems = 5;
 
   try {
-    const updated = await queryDb<{
-      coins: number;
-      poke_gems: number;
-      current_streak: number;
-      best_streak: number;
-    }>(
-      `UPDATE users
-       SET coins = coins + $2,
-           poke_gems = COALESCE(poke_gems, 0) + $3,
-           current_streak = CASE
-             WHEN last_daily_at >= NOW() - interval '48 hours' THEN current_streak + 1
-             ELSE 1
-           END,
-           best_streak = GREATEST(
-             best_streak,
-             CASE
-               WHEN last_daily_at >= NOW() - interval '48 hours' THEN current_streak + 1
+    const result = await withTransaction(async (client) => {
+      const updated = await client.query<{
+        coins: number;
+        poke_gems: number;
+        current_streak: number;
+        best_streak: number;
+      }>(
+        `UPDATE users
+         SET coins = coins + $2,
+             poke_gems = COALESCE(poke_gems, 0) + $3,
+             current_streak = CASE
+               WHEN last_daily_at >= (NOW() AT TIME ZONE 'UTC') - interval '48 hours' THEN current_streak + 1
                ELSE 1
-             END
-           ),
-           last_daily_at = NOW()
-       WHERE id = $1
-         AND (last_daily_at IS NULL OR last_daily_at <= NOW() - interval '24 hours')
-       RETURNING coins, poke_gems, current_streak, best_streak`,
-      [auth.userId, rewardCoins, rewardGems]
-    );
-
-    if (updated.length === 0) {
-      const check = await queryDb<{ last_daily_at: string | null }>(
-        `SELECT last_daily_at FROM users WHERE id = $1 LIMIT 1`,
-        [auth.userId]
+             END,
+             best_streak = GREATEST(
+               best_streak,
+               CASE
+                 WHEN last_daily_at >= (NOW() AT TIME ZONE 'UTC') - interval '48 hours' THEN current_streak + 1
+                 ELSE 1
+               END
+             ),
+             last_daily_at = (NOW() AT TIME ZONE 'UTC')
+         WHERE id = $1
+           AND (last_daily_at IS NULL OR last_daily_at <= (NOW() AT TIME ZONE 'UTC') - interval '24 hours')
+         RETURNING coins, poke_gems, current_streak, best_streak`,
+        [auth.userId, rewardCoins, rewardGems]
       );
-      if (check.length === 0) {
-        return NextResponse.json({ error: "User not found" }, { status: 404 });
-      }
-      const lastDaily = check[0].last_daily_at ? new Date(check[0].last_daily_at) : null;
-      const twentyFourHoursMs = 24 * 60 * 60 * 1000;
-      const secondsRemaining = lastDaily
-        ? Math.max(1, Math.ceil((lastDaily.getTime() + twentyFourHoursMs - Date.now()) / 1000))
-        : 86400;
 
+      if (updated.rows.length === 0) {
+        const check = await client.query<{ seconds_remaining: number | null }>(
+          `SELECT GREATEST(
+             1,
+             CEIL(86400 - EXTRACT(EPOCH FROM ((NOW() AT TIME ZONE 'UTC') - last_daily_at)))
+           )::int AS seconds_remaining
+           FROM users
+           WHERE id = $1
+           LIMIT 1`,
+          [auth.userId]
+        );
+        if (check.rows.length === 0) {
+          return { ok: false as const, status: 404, error: "User not found" };
+        }
+        return {
+          ok: false as const,
+          status: 429,
+          error: "Daily reward already claimed. Try again later.",
+          seconds_remaining: Number(check.rows[0].seconds_remaining ?? 86400),
+        };
+      }
+
+      await recordTransaction(
+        client,
+        auth.userId,
+        rewardCoins,
+        "DAILY_REWARD",
+        "Claimed daily coins"
+      );
+
+      const row = updated.rows[0];
+      return {
+        ok: true as const,
+        coins: Number(row.coins),
+        gems: Number(row.poke_gems),
+        current_streak: Number(row.current_streak),
+        best_streak: Number(row.best_streak),
+      };
+    });
+
+    if (!result.ok) {
       return NextResponse.json(
         {
-          error: "Daily reward already claimed. Try again later.",
-          seconds_remaining: secondsRemaining,
+          error: result.error,
+          ...(result.seconds_remaining !== undefined
+            ? { seconds_remaining: result.seconds_remaining }
+            : {}),
         },
-        { status: 429 }
+        { status: result.status }
       );
     }
 
-    const row = updated[0];
     return NextResponse.json({
       status: "success",
       message: `Daily reward claimed! +${rewardCoins} Coins & +${rewardGems} Gems!`,
       reward_coins: rewardCoins,
       reward_gems: rewardGems,
-      coins: Number(row.coins),
-      gems: Number(row.poke_gems),
-      current_streak: Number(row.current_streak),
-      best_streak: Number(row.best_streak),
+      coins: result.coins,
+      gems: result.gems,
+      current_streak: result.current_streak,
+      best_streak: result.best_streak,
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Database unavailable";

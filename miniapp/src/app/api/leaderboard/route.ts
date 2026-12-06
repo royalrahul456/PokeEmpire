@@ -6,7 +6,7 @@ import { LeaderboardEntry } from "@/types";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const auth = requireUser(req);
+  const auth = await requireUser(req);
   if (!auth.ok) return auth.response;
 
   const { searchParams } = new URL(req.url);

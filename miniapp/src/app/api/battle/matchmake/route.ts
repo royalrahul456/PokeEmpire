@@ -7,7 +7,6 @@ import {
   buildPokemonItemFromRow,
   calculatePokemonStats,
   DbPokemonRow,
-  resolvePokemonTypes,
 } from "@/lib/stats";
 import { displayName } from "@/lib/text";
 import { PokemonItem, PvpDuelSession } from "@/types";
@@ -16,33 +15,13 @@ export const dynamic = "force-dynamic";
 
 interface MatchmakeBody {
   bet?: number;
-  team?: PokemonItem[];
+  team_ids?: unknown;
 }
 
 interface GhostOwnerRow {
   user_id: number | string;
   username: string | null;
   nickname: string | null;
-}
-
-function normalizePlayerPokemon(mon: PokemonItem): PokemonItem {
-  const types = resolvePokemonTypes(mon.name, undefined, mon.pokemon_id);
-  const stats = calculatePokemonStats(
-    mon.level || 15,
-    mon.iv_hp,
-    mon.iv_atk,
-    mon.iv_def,
-    mon.iv_spd,
-    mon.pokemon_id,
-    mon.name
-  );
-  return {
-    ...mon,
-    types,
-    ...stats,
-    moves: getPokemonMovesByTypes(types),
-    fainted: false,
-  };
 }
 
 function buildFallbackGhostTeam(avgLevel: number): PokemonItem[] {
@@ -61,7 +40,7 @@ function buildFallbackGhostTeam(avgLevel: number): PokemonItem[] {
 
   return templates.map((tpl, idx) => {
     const level = Math.max(5, Math.round(avgLevel * (0.95 + idx * 0.04)));
-    const stats = calculatePokemonStats(level, 22, 24, 21, 25);
+    const stats = calculatePokemonStats(level, 22, 24, 21, 25, tpl.pokemon_id, tpl.name);
     return {
       id: tpl.id,
       pokemon_id: tpl.pokemon_id,
@@ -143,8 +122,35 @@ async function loadGhostOpponent(
   };
 }
 
+function parseTeamIds(raw: unknown): string[] | null {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 3) {
+    return null;
+  }
+  const parsed: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    let idStr: string;
+    if (typeof item === "number") {
+      if (!Number.isInteger(item) || item <= 0) return null;
+      idStr = String(item);
+    } else if (typeof item === "string") {
+      const trimmed = item.trim();
+      if (!/^[1-9]\d{0,19}$/.test(trimmed)) return null;
+      idStr = trimmed;
+    } else {
+      return null;
+    }
+    if (seen.has(idStr)) {
+      return null;
+    }
+    seen.add(idStr);
+    parsed.push(idStr);
+  }
+  return parsed;
+}
+
 export async function POST(req: NextRequest) {
-  const auth = requireUser(req);
+  const auth = await requireUser(req);
   if (!auth.ok) return auth.response;
 
   try {
@@ -158,15 +164,48 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const rawTeam = Array.isArray(body.team) ? body.team.slice(0, 3) : [];
-    if (rawTeam.length === 0) {
+    const teamIds = parseTeamIds(body.team_ids);
+    if (!teamIds) {
       return NextResponse.json(
-        { error: "At least 1 Pokémon is required to start a duel." },
+        { error: "team_ids must be an array of 1 to 3 unique Pokemon IDs." },
         { status: 400 }
       );
     }
 
-    const playerTeam = rawTeam.map(normalizePlayerPokemon);
+    const rows = await queryDb<DbPokemonRow>(
+      `SELECT up.id as up_id, up.pokemon_id, up.nickname, up.level, up.xp,
+              up.iv_hp, up.iv_atk, up.iv_def, up.iv_spd, up.is_shiny, up.is_amv,
+              p.name, p.rarity, p.generation, p.image_url
+       FROM user_pokemon up
+       JOIN pokemon p ON p.id = up.pokemon_id
+       WHERE up.id = ANY($1::bigint[]) AND up.user_id = $2`,
+      [teamIds, auth.userId]
+    );
+
+    if (rows.length < teamIds.length) {
+      return NextResponse.json(
+        { error: "You don't own one of those Pokemon" },
+        { status: 403 }
+      );
+    }
+
+    const rowMap = new Map<string, DbPokemonRow>();
+    for (const r of rows) {
+      rowMap.set(String(r.up_id), r);
+    }
+
+    const playerTeam: PokemonItem[] = [];
+    for (const id of teamIds) {
+      const row = rowMap.get(id);
+      if (!row) {
+        return NextResponse.json(
+          { error: "You don't own one of those Pokemon" },
+          { status: 403 }
+        );
+      }
+      playerTeam.push(buildPokemonItemFromRow(row));
+    }
+
     const avgLevel =
       playerTeam.reduce((sum, m) => sum + (m.level || 15), 0) / playerTeam.length;
 

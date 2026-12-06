@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+import { recordTransaction } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import { getArtCatalogItem } from "@/lib/catalog";
 import { withTransaction } from "@/lib/db";
 import { sendTelegramMessage } from "@/lib/notify";
+import { escapeHtml } from "@/lib/text";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
-  const auth = requireUser(req);
+  const auth = await requireUser(req);
   if (!auth.ok) return auth.response;
 
   let body: { itemId?: string | number; item_id?: string | number; id?: string | number };
@@ -55,8 +57,16 @@ export async function POST(req: NextRequest) {
            user_id, pokemon_id, nickname, is_shiny, is_amv, form_index,
            level, xp, iv_hp, iv_atk, iv_def, iv_spd, caught_at
          )
-         VALUES ($1, $2, $3, $4, TRUE, $5, 50, 0, 31, 31, 31, 31, NOW())`,
+         VALUES ($1, $2, $3, $4, TRUE, $5, 50, 0, 31, 31, 31, 31, (NOW() AT TIME ZONE 'UTC'))`,
         [auth.userId, item.pokemonId, `${item.name} (${item.formName})`, isShiny, item.formIndex]
+      );
+
+      await recordTransaction(
+        client,
+        auth.userId,
+        -item.gemCost,
+        "miniapp_gems",
+        `Unlocked Custom Art: ${item.name}`
       );
 
       return {
@@ -78,7 +88,7 @@ export async function POST(req: NextRequest) {
 
     void sendTelegramMessage(
       auth.userId,
-      `🎨 <b>Custom Art Unlocked!</b>\nPokémon: <b>${item.name}</b> (${item.formName})\nCost: 💎 ${item.gemCost} PokeGems\nRemaining: 💎 ${result.remainingGems}`
+      `🎨 <b>Custom Art Unlocked!</b>\nPokémon: <b>${escapeHtml(item.name)}</b> (${escapeHtml(item.formName)})\nCost: 💎 ${item.gemCost} PokeGems\nRemaining: 💎 ${result.remainingGems}`
     );
 
     return NextResponse.json({

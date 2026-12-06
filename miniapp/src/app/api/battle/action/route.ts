@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { BattleTurnAction, calculateTurn } from "@/lib/battleEngine";
 import { runLockedBattleAction } from "@/lib/battleStore";
+import { escapeHtml } from "@/lib/text";
 import { sendTelegramMessage } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ interface ActionBody {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = requireUser(req);
+  const auth = await requireUser(req);
   if (!auth.ok) return auth.response;
 
   try {
@@ -57,9 +58,10 @@ export async function POST(req: NextRequest) {
     if (result.battle.status === "VICTORY" || result.battle.status === "DEFEAT") {
       const won = result.battle.status === "VICTORY";
       const rewards = result.battle.rewards;
+      const safeOpponent = escapeHtml(result.battle.opponent_name);
       const summary = won
-        ? `🏆 <b>PvP Victory!</b> vs ${result.battle.opponent_name}\n+${rewards?.coins ?? 0} Coins · +${rewards?.xp ?? 0} XP`
-        : `💀 <b>PvP Defeat</b> vs ${result.battle.opponent_name}\nBetter luck next duel!`;
+        ? `🏆 <b>PvP Victory!</b> vs ${safeOpponent}\n+${rewards?.coins ?? 0} Coins · +${rewards?.xp ?? 0} XP`
+        : `💀 <b>PvP Defeat</b> vs ${safeOpponent}\nBetter luck next duel!`;
       void sendTelegramMessage(auth.userId, summary);
     }
 

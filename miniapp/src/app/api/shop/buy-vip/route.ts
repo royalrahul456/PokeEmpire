@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+import { recordTransaction } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import { getVipCatalogItem } from "@/lib/catalog";
 import { withTransaction } from "@/lib/db";
 import { sendTelegramMessage } from "@/lib/notify";
+import { escapeHtml } from "@/lib/text";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
-  const auth = requireUser(req);
+  const auth = await requireUser(req);
   if (!auth.ok) return auth.response;
 
   let body: { itemId?: string; item_id?: string; id?: string };
@@ -58,10 +60,21 @@ export async function POST(req: NextRequest) {
         `UPDATE users
          SET is_vip = TRUE,
              vip_tier = $1,
-             vip_expiry = GREATEST(COALESCE(vip_expiry, NOW()), NOW()) + make_interval(days => $2)
+             vip_expiry = GREATEST(
+               COALESCE(vip_expiry, (NOW() AT TIME ZONE 'UTC')),
+               (NOW() AT TIME ZONE 'UTC')
+             ) + make_interval(days => $2)
          WHERE id = $3
          RETURNING poke_gems, is_vip, vip_tier, vip_expiry`,
         [item.tier, item.durationDays, auth.userId]
+      );
+
+      await recordTransaction(
+        client,
+        auth.userId,
+        -item.gemCost,
+        "miniapp_gems",
+        `Activated VIP ${item.tier} (${item.durationDays} days)`
       );
 
       return {
@@ -85,7 +98,7 @@ export async function POST(req: NextRequest) {
 
     void sendTelegramMessage(
       auth.userId,
-      `👑 <b>VIP Activated!</b>\nPlan: <b>${item.tier}</b> (${item.durationDays} days)\nCost: 💎 ${item.gemCost} PokeGems\nRemaining: 💎 ${result.remainingGems}`
+      `👑 <b>VIP Activated!</b>\nPlan: <b>${escapeHtml(item.tier)}</b> (${item.durationDays} days)\nCost: 💎 ${item.gemCost} PokeGems\nRemaining: 💎 ${result.remainingGems}`
     );
 
     return NextResponse.json({

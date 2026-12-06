@@ -1,5 +1,10 @@
 import { PoolClient } from "pg";
-import { isDatabaseConfigured, queryDb, withTransaction } from "./db";
+import { recordTransaction } from "./audit";
+import {
+  DAILY_REWARDED_PVP_WIN_CAP,
+  FRIENDLY_DUEL_PAYOUT,
+} from "./battleEngine";
+import { isDatabaseConfigured, withTransaction } from "./db";
 import { getNextLevelXp } from "./stats";
 import { PlayerSnapshot, PvpDuelSession } from "@/types";
 
@@ -21,6 +26,7 @@ interface DevMemoryRecord {
 
 const DEV_BATTLE_STORE = new Map<string, DevMemoryRecord>();
 const DEV_USER_BALANCES = new Map<number, PlayerSnapshot>();
+const DEV_DAILY_WINS = new Map<string, number>();
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
 
 export function applyTrainerLevelUp(
@@ -58,6 +64,28 @@ function getOrCreateDevPlayer(userId: number): PlayerSnapshot {
   return { ...snap };
 }
 
+function getUtcDayKey(userId: number): string {
+  const day = new Date().toISOString().slice(0, 10);
+  return `${userId}:${day}`;
+}
+
+export function setDevBattleUpdatedAtForTest(
+  battleId: string,
+  updatedAtMs: number
+): void {
+  const rec = DEV_BATTLE_STORE.get(battleId);
+  if (rec) {
+    rec.updatedAt = updatedAtMs;
+    DEV_BATTLE_STORE.set(battleId, rec);
+  }
+}
+
+export function resetDevBattleStoreForTest(): void {
+  DEV_BATTLE_STORE.clear();
+  DEV_USER_BALANCES.clear();
+  DEV_DAILY_WINS.clear();
+}
+
 export async function readPlayerSnapshot(
   userId: number,
   client?: PoolClient
@@ -68,22 +96,52 @@ export async function readPlayerSnapshot(
 
   const sql = `SELECT coins, poke_gems, trainer_level, trainer_xp, battle_wins, battle_losses
                FROM users WHERE id = $1 LIMIT 1`;
-  const rows = client
-    ? (await client.query(sql, [userId])).rows
-    : await queryDb(sql, [userId]);
+  if (client) {
+    const res = await client.query(sql, [userId]);
+    if (res.rows.length === 0) return null;
+    const u = res.rows[0] as Record<string, unknown>;
+    const level = Number(u.trainer_level || 1);
+    return {
+      coins: Number(u.coins || 0),
+      gems: Number(u.poke_gems || 0),
+      level,
+      xp: Number(u.trainer_xp || 0),
+      next_level_xp: getNextLevelXp(level),
+      pvp_wins: Number(u.battle_wins ?? 0),
+      pvp_losses: Number(u.battle_losses ?? 0),
+    };
+  }
 
-  if (!rows || rows.length === 0) return null;
-  const u = rows[0] as Record<string, unknown>;
-  const level = Number(u.trainer_level || 1);
-  return {
-    coins: Number(u.coins || 0),
-    gems: Number(u.poke_gems || 0),
-    level,
-    xp: Number(u.trainer_xp || 0),
-    next_level_xp: getNextLevelXp(level),
-    pvp_wins: Number(u.battle_wins ?? 0),
-    pvp_losses: Number(u.battle_losses ?? 0),
-  };
+  return withTransaction(async (tx) => readPlayerSnapshot(userId, tx));
+}
+
+async function expireStaleBattlesInTx(
+  client: PoolClient,
+  userId: number
+): Promise<void> {
+  const staleRes = await client.query<{ battle_id: string; state: PvpDuelSession }>(
+    `SELECT battle_id, state
+     FROM miniapp_pvp_battles
+     WHERE user_id = $1
+       AND status IN ('IN_PROGRESS', 'AWAITING_SWITCH')
+       AND settled = FALSE
+       AND updated_at < NOW() - INTERVAL '30 minutes'
+     FOR UPDATE`,
+    [userId]
+  );
+
+  for (const row of staleRes.rows) {
+    const expiredState: PvpDuelSession = {
+      ...row.state,
+      status: "DEFEAT",
+      rewards: { coins: 0, xp: 25 },
+      combat_log: [
+        ...(row.state.combat_log || []),
+        "⏱️ Duel expired after 30 minutes of inactivity (counted as forfeit).",
+      ],
+    };
+    await settleBattleInTx(client, row.battle_id, userId, expiredState);
+  }
 }
 
 export async function getActiveBattleForUser(
@@ -97,9 +155,16 @@ export async function getActiveBattleForUser(
         (rec.row.status === "IN_PROGRESS" || rec.row.status === "AWAITING_SWITCH")
       ) {
         if (now - rec.updatedAt > THIRTY_MINUTES_MS) {
-          rec.row.status = "DEFEAT";
-          rec.row.state.status = "DEFEAT";
-          DEV_BATTLE_STORE.set(id, rec);
+          const expiredState: PvpDuelSession = {
+            ...rec.row.state,
+            status: "DEFEAT",
+            rewards: { coins: 0, xp: 25 },
+            combat_log: [
+              ...(rec.row.state.combat_log || []),
+              "⏱️ Duel expired after 30 minutes of inactivity (counted as forfeit).",
+            ],
+          };
+          await settleBattleInTx(null, id, userId, expiredState);
           continue;
         }
         return rec.row.state;
@@ -108,26 +173,20 @@ export async function getActiveBattleForUser(
     return null;
   }
 
-  // Expire battles older than 30 minutes
-  await queryDb(
-    `UPDATE miniapp_pvp_battles
-     SET status = 'EXPIRED', updated_at = NOW()
-     WHERE user_id = $1
-       AND status IN ('IN_PROGRESS', 'AWAITING_SWITCH')
-       AND updated_at < NOW() - INTERVAL '30 minutes'`,
-    [userId]
-  );
+  return withTransaction(async (client) => {
+    await expireStaleBattlesInTx(client, userId);
 
-  const rows = await queryDb<{ state: PvpDuelSession }>(
-    `SELECT state FROM miniapp_pvp_battles
-     WHERE user_id = $1
-       AND status IN ('IN_PROGRESS', 'AWAITING_SWITCH')
-     ORDER BY updated_at DESC
-     LIMIT 1`,
-    [userId]
-  );
+    const rows = await client.query<{ state: PvpDuelSession }>(
+      `SELECT state FROM miniapp_pvp_battles
+       WHERE user_id = $1
+         AND status IN ('IN_PROGRESS', 'AWAITING_SWITCH')
+       ORDER BY updated_at DESC
+       LIMIT 1`,
+      [userId]
+    );
 
-  return rows.length > 0 ? rows[0].state : null;
+    return rows.rows.length > 0 ? rows.rows[0].state : null;
+  });
 }
 
 export async function createBattleWithEscrow(
@@ -172,15 +231,16 @@ export async function createBattleWithEscrow(
   }
 
   return withTransaction(async (client) => {
-    // Expire stale unfinished battles first
-    await client.query(
-      `UPDATE miniapp_pvp_battles
-       SET status = 'EXPIRED', updated_at = NOW()
-       WHERE user_id = $1
-         AND status IN ('IN_PROGRESS', 'AWAITING_SWITCH')
-         AND updated_at < NOW() - INTERVAL '30 minutes'`,
+    // Serialize concurrent matchmake requests for the same user
+    const userLock = await client.query<{ id: number }>(
+      `SELECT id FROM users WHERE id = $1 FOR UPDATE`,
       [userId]
     );
+    if (userLock.rows.length === 0) {
+      return { ok: false, status: 404, error: "User not found" };
+    }
+
+    await expireStaleBattlesInTx(client, userId);
 
     const existingRes = await client.query<{ state: PvpDuelSession }>(
       `SELECT state FROM miniapp_pvp_battles
@@ -202,6 +262,40 @@ export async function createBattleWithEscrow(
       };
     }
 
+    const session = await buildSession();
+
+    await client.query("SAVEPOINT sp_insert_battle");
+    try {
+      await client.query(
+        `INSERT INTO miniapp_pvp_battles (battle_id, user_id, state, status, settled, turn)
+         VALUES ($1, $2, $3::jsonb, $4, FALSE, $5)`,
+        [session.battle_id, userId, JSON.stringify(session), session.status, session.turn]
+      );
+    } catch (err: unknown) {
+      const pgCode = (err as { code?: string } | null)?.code;
+      if (pgCode === "23505") {
+        await client.query("ROLLBACK TO SAVEPOINT sp_insert_battle");
+        const activeRes = await client.query<{ state: PvpDuelSession }>(
+          `SELECT state FROM miniapp_pvp_battles
+           WHERE user_id = $1
+             AND status IN ('IN_PROGRESS', 'AWAITING_SWITCH')
+           ORDER BY updated_at DESC
+           LIMIT 1`,
+          [userId]
+        );
+        const player = await readPlayerSnapshot(userId, client);
+        if (activeRes.rows.length > 0) {
+          return {
+            ok: true,
+            battle: activeRes.rows[0].state,
+            resumed: true,
+            player,
+          };
+        }
+      }
+      throw err;
+    }
+
     if (bet > 0) {
       const escrowRes = await client.query<{ coins: number }>(
         `UPDATE users
@@ -211,16 +305,17 @@ export async function createBattleWithEscrow(
         [bet, userId]
       );
       if (escrowRes.rows.length === 0) {
+        await client.query("ROLLBACK TO SAVEPOINT sp_insert_battle");
         return { ok: false, status: 400, error: "Not enough coins" };
       }
+      await recordTransaction(
+        client,
+        userId,
+        -bet,
+        "PVP_BET",
+        `Ghost Duel Wager (${bet.toLocaleString()} coins)`
+      );
     }
-
-    const session = await buildSession();
-    await client.query(
-      `INSERT INTO miniapp_pvp_battles (battle_id, user_id, state, status, settled, turn)
-       VALUES ($1, $2, $3::jsonb, $4, FALSE, $5)`,
-      [session.battle_id, userId, JSON.stringify(session), session.status, session.turn]
-    );
 
     const player = await readPlayerSnapshot(userId, client);
     return { ok: true, battle: session, resumed: false, player };
@@ -229,7 +324,7 @@ export async function createBattleWithEscrow(
 
 /**
  * Atomically settles a finished battle inside the current transaction.
- * Guarantees rewards are paid at most once even under concurrent requests.
+ * Enforces daily rewarded win caps and guarantees rewards are paid at most once.
  */
 export async function settleBattleInTx(
   client: PoolClient | null,
@@ -238,18 +333,34 @@ export async function settleBattleInTx(
   finalState: PvpDuelSession
 ): Promise<{ settledNow: boolean; player: PlayerSnapshot | null }> {
   const isVictory = finalState.status === "VICTORY";
-  const payoutCoins = isVictory
+  let payoutCoins = isVictory
     ? finalState.bet > 0
       ? finalState.bet * 2
-      : 250
+      : FRIENDLY_DUEL_PAYOUT
     : 0;
-  const addedXp = isVictory ? 150 : 25;
+  let addedXp = isVictory ? 150 : 25;
 
   if (!client && shouldUseMemoryFallback()) {
     const rec = DEV_BATTLE_STORE.get(battleId);
     if (!rec || rec.row.settled) {
       return { settledNow: false, player: getOrCreateDevPlayer(userId) };
     }
+
+    if (isVictory) {
+      const key = getUtcDayKey(userId);
+      const winsToday = DEV_DAILY_WINS.get(key) ?? 0;
+      if (winsToday >= DAILY_REWARDED_PVP_WIN_CAP) {
+        payoutCoins = 0;
+        addedXp = 0;
+        finalState.reward_capped = true;
+        finalState.rewards = { coins: 0, xp: 0 };
+      } else {
+        DEV_DAILY_WINS.set(key, winsToday + 1);
+        finalState.reward_capped = false;
+        finalState.rewards = { coins: payoutCoins, xp: addedXp };
+      }
+    }
+
     rec.row.settled = true;
     rec.row.status = finalState.status;
     rec.row.state = finalState;
@@ -273,6 +384,32 @@ export async function settleBattleInTx(
     throw new Error("Transaction client required for database settlement");
   }
 
+  if (isVictory) {
+    await client.query(
+      `INSERT INTO miniapp_pvp_daily (user_id, day, rewarded_wins, coins_won)
+       VALUES ($1, (NOW() AT TIME ZONE 'UTC')::date, 0, 0)
+       ON CONFLICT (user_id, day) DO NOTHING`,
+      [userId]
+    );
+    const dailyRes = await client.query<{ rewarded_wins: number }>(
+      `SELECT rewarded_wins
+       FROM miniapp_pvp_daily
+       WHERE user_id = $1 AND day = (NOW() AT TIME ZONE 'UTC')::date
+       FOR UPDATE`,
+      [userId]
+    );
+    const rewardedWins = Number(dailyRes.rows[0]?.rewarded_wins ?? 0);
+    if (rewardedWins >= DAILY_REWARDED_PVP_WIN_CAP) {
+      payoutCoins = 0;
+      addedXp = 0;
+      finalState.reward_capped = true;
+      finalState.rewards = { coins: 0, xp: 0 };
+    } else {
+      finalState.reward_capped = false;
+      finalState.rewards = { coins: payoutCoins, xp: addedXp };
+    }
+  }
+
   const settleRes = await client.query<{ battle_id: string }>(
     `UPDATE miniapp_pvp_battles
      SET state = $1::jsonb,
@@ -288,6 +425,16 @@ export async function settleBattleInTx(
   if (settleRes.rows.length === 0) {
     const player = await readPlayerSnapshot(userId, client);
     return { settledNow: false, player };
+  }
+
+  if (isVictory && !finalState.reward_capped) {
+    await client.query(
+      `UPDATE miniapp_pvp_daily
+       SET rewarded_wins = rewarded_wins + 1,
+           coins_won = coins_won + $1
+       WHERE user_id = $2 AND day = (NOW() AT TIME ZONE 'UTC')::date`,
+      [payoutCoins, userId]
+    );
   }
 
   const userRes = await client.query<{ trainer_level: number; trainer_xp: number }>(
@@ -310,6 +457,15 @@ export async function settleBattleInTx(
          WHERE id = $4`,
         [payoutCoins, lvl.level, lvl.xp, userId]
       );
+      if (payoutCoins > 0) {
+        await recordTransaction(
+          client,
+          userId,
+          payoutCoins,
+          "PVP_WIN",
+          `Won Ghost Duel Pot (${payoutCoins.toLocaleString()} coins)`
+        );
+      }
     } else {
       await client.query(
         `UPDATE users

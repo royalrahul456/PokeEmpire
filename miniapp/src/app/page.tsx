@@ -18,7 +18,7 @@ import { LeaderboardTab } from "@/components/LeaderboardTab";
 import { ProfileTab } from "@/components/ProfileTab";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { LiquidGlassScene } from "@/components/LiquidGlass";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, AuthBlockReason } from "@/lib/api";
 import {
   getTelegramWebApp,
   triggerTelegramHaptic,
@@ -36,6 +36,7 @@ export default function PokeEmpireMiniApp() {
   const [battle, setBattle] = useState<PvpDuelSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [serverError, setServerError] = useState(false);
+  const [authBlock, setAuthBlock] = useState<AuthBlockReason | null>(null);
   const [isClaiming, setIsClaiming] = useState(false);
   const [isBattleActionLoading, setIsBattleActionLoading] = useState(false);
   const [showForfeitConfirm, setShowForfeitConfirm] = useState(false);
@@ -202,6 +203,17 @@ export default function PokeEmpireMiniApp() {
     };
   }, [player, refreshPlayer]);
 
+  useEffect(() => {
+    const handler = (ev: Event) => {
+      const custom = ev as CustomEvent<AuthBlockReason>;
+      if (custom.detail === "banned" || custom.detail === "expired") {
+        setAuthBlock(custom.detail);
+      }
+    };
+    window.addEventListener("pokeempire:auth-state", handler);
+    return () => window.removeEventListener("pokeempire:auth-state", handler);
+  }, []);
+
   // 2. Telegram BackButton & ClosingConfirmation synchronization
   useEffect(() => {
     const tg = getTelegramWebApp();
@@ -330,7 +342,7 @@ export default function PokeEmpireMiniApp() {
         },
         body: JSON.stringify({
           bet,
-          team: teamToSend,
+          team_ids: teamToSend.map((m) => m.raw_id ?? m.id),
         }),
       });
 
@@ -445,6 +457,38 @@ export default function PokeEmpireMiniApp() {
     setShowForfeitConfirm(false);
     await dispatchBattleAction({ action_type: "forfeit" }, "Could not forfeit duel");
   };
+
+  if (authBlock === "banned") {
+    return (
+      <LiquidGlassScene className="w-full max-w-md min-h-screen flex flex-col items-center justify-center p-6 text-center bg-transparent">
+        <div className="liquid-glass rounded-3xl p-6 space-y-3 max-w-xs w-full">
+          <div className="text-4xl">🚫</div>
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            Your account is restricted
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Access to PokéEmpire has been restricted for this account.
+          </p>
+        </div>
+      </LiquidGlassScene>
+    );
+  }
+
+  if (authBlock === "expired") {
+    return (
+      <LiquidGlassScene className="w-full max-w-md min-h-screen flex flex-col items-center justify-center p-6 text-center bg-transparent">
+        <div className="liquid-glass rounded-3xl p-6 space-y-3 max-w-xs w-full">
+          <div className="text-4xl">⏳</div>
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            Session expired. Close and reopen the app.
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Your Telegram session token has expired. Please reopen the Mini App from the bot.
+          </p>
+        </div>
+      </LiquidGlassScene>
+    );
+  }
 
   if (loading) {
     return <LoadingScreen />;

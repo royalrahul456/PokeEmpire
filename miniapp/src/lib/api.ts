@@ -1,5 +1,7 @@
 import { getTelegramWebApp } from "./telegram";
 
+export type AuthBlockReason = "banned" | "expired";
+
 /**
  * Returns authentication headers for all Mini App API requests.
  */
@@ -17,8 +19,17 @@ export function getAuthHeaders(): Record<string, string> {
   return headers;
 }
 
+function emitAuthBlock(reason: AuthBlockReason): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent<AuthBlockReason>("pokeempire:auth-state", { detail: reason })
+    );
+  }
+}
+
 /**
- * Shared fetch wrapper that automatically attaches Telegram authentication headers.
+ * Shared fetch wrapper that attaches Telegram authentication headers and detects
+ * banned (403) or expired session (401) responses globally.
  */
 export async function apiFetch(
   input: RequestInfo | URL,
@@ -31,8 +42,25 @@ export async function apiFetch(
       merged.set(k, v);
     }
   }
-  return fetch(input, {
+  const res = await fetch(input, {
     ...init,
     headers: merged,
   });
+
+  if (res.status === 403 || res.status === 401) {
+    try {
+      const cloned = res.clone();
+      const data = (await cloned.json()) as { error?: string };
+      const errMsg = (data?.error || "").toLowerCase();
+      if (res.status === 403 && errMsg === "banned") {
+        emitAuthBlock("banned");
+      } else if (res.status === 401 && errMsg.includes("expired")) {
+        emitAuthBlock("expired");
+      }
+    } catch {
+      // ignore non-JSON error responses
+    }
+  }
+
+  return res;
 }

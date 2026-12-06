@@ -467,7 +467,9 @@ export const BattleTab: React.FC<BattleTabProps> = ({
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {battle.status === "VICTORY"
-                ? `You defeated ${battle.opponent_name} and claimed the ${battle.bet > 0 ? `🪙 ${(battle.bet * 2).toLocaleString()} pot` : "victory"}!`
+                ? battle.reward_capped
+                  ? `You defeated ${battle.opponent_name}! Daily duel reward limit reached.`
+                  : `You defeated ${battle.opponent_name} and claimed the ${battle.bet > 0 ? `🪙 ${(battle.bet * 2).toLocaleString()} pot` : `🪙 ${(battle.rewards?.coins ?? 100).toLocaleString()} bonus`}!`
                 : `${battle.opponent_name}'s Pokémon overcame your team.`}
             </p>
             <button

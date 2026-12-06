@@ -32,7 +32,7 @@ const ALLOWED_FLAGS = new Set([
 ]);
 
 export async function POST(req: NextRequest) {
-  const auth = requireUser(req);
+  const auth = await requireUser(req);
   if (!auth.ok) return auth.response;
 
   let body: { guildId?: number | string; guild_id?: number | string; flag?: string };

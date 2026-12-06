@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { recordTransaction } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import { withTransaction } from "@/lib/db";
 
@@ -7,7 +8,7 @@ export const dynamic = "force-dynamic";
 const CREATION_COST = 5000;
 
 export async function POST(req: NextRequest) {
-  const auth = requireUser(req);
+  const auth = await requireUser(req);
   if (!auth.ok) return auth.response;
 
   let body: { name?: unknown; tag?: unknown };
@@ -75,7 +76,7 @@ export async function POST(req: NextRequest) {
 
       const guildRes = await client.query<{ id: number; name: string; tag: string }>(
         `INSERT INTO guilds (name, tag, owner_id, treasury, level, created_at)
-         VALUES ($1, $2, $3, 1000, 1, NOW())
+         VALUES ($1, $2, $3, 1000, 1, (NOW() AT TIME ZONE 'UTC'))
          RETURNING id, name, tag`,
         [cleanName, cleanTag, auth.userId]
       );
@@ -84,8 +85,16 @@ export async function POST(req: NextRequest) {
 
       await client.query(
         `INSERT INTO guild_members (guild_id, user_id, role, joined_at)
-         VALUES ($1, $2, 'leader', NOW())`,
+         VALUES ($1, $2, 'leader', (NOW() AT TIME ZONE 'UTC'))`,
         [guild.id, auth.userId]
+      );
+
+      await recordTransaction(
+        client,
+        auth.userId,
+        -CREATION_COST,
+        "GUILD_CREATE",
+        `Created Guild ${cleanName}`
       );
 
       return { ok: true as const, guild, remainingCoins: Number(deduct.rows[0].coins) };

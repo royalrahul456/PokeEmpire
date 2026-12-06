@@ -8,6 +8,9 @@ import {
 } from "@/types";
 
 export const ALLOWED_BETS = [0, 500, 1000, 5000] as const;
+export const DAILY_REWARDED_PVP_WIN_CAP = 10;
+export const FRIENDLY_DUEL_PAYOUT = 100;
+export const MAX_PVP_TURNS = 60;
 
 /**
  * Full 18-type Pokemon effectiveness chart.
@@ -315,7 +318,7 @@ export function resolveFaints(
       events.push({ actor: "opponent", kind: "switch", message: msg });
     } else {
       session.status = "VICTORY";
-      const payoutCoins = session.bet > 0 ? session.bet * 2 : 250;
+      const payoutCoins = session.bet > 0 ? session.bet * 2 : FRIENDLY_DUEL_PAYOUT;
       session.rewards = { coins: payoutCoins, xp: 150 };
       const msg = `🏆 Victory! ${session.opponent_name} is out of Pokémon!`;
       session.combat_log.push(msg);
@@ -423,6 +426,16 @@ export function calculateTurn(
 
     resolveFaints(next, events);
     next.turn += 1;
+    if (
+      next.turn > MAX_PVP_TURNS &&
+      (next.status === "IN_PROGRESS" || next.status === "AWAITING_SWITCH")
+    ) {
+      next.status = "DEFEAT";
+      next.rewards = { coins: 0, xp: 25 };
+      const timeoutMsg = "⏱️ Duel timed out";
+      next.combat_log.push(timeoutMsg);
+      events.push({ actor: "system", kind: "info", message: timeoutMsg });
+    }
     next.last_events = events;
     return next;
   }
@@ -463,6 +476,16 @@ export function calculateTurn(
 
   resolveFaints(next, events);
   next.turn += 1;
+  if (
+    next.turn > MAX_PVP_TURNS &&
+    (next.status === "IN_PROGRESS" || next.status === "AWAITING_SWITCH")
+  ) {
+    next.status = "DEFEAT";
+    next.rewards = { coins: 0, xp: 25 };
+    const timeoutMsg = "⏱️ Duel timed out";
+    next.combat_log.push(timeoutMsg);
+    events.push({ actor: "system", kind: "info", message: timeoutMsg });
+  }
   next.last_events = events;
   return next;
 }

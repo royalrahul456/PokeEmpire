@@ -11,7 +11,7 @@ export async function POST(req: NextRequest) {
   let userId: number;
   let tgUser: TelegramUserData | undefined;
 
-  const auth = requireUser(req);
+  const auth = await requireUser(req);
   if (auth.ok) {
     userId = auth.userId;
     tgUser = auth.user;
@@ -107,7 +107,13 @@ export async function POST(req: NextRequest) {
       };
     });
 
-    const lastDaily = dbUser.last_daily_at ? new Date(dbUser.last_daily_at) : null;
+    const lastDaily = dbUser.last_daily_at
+      ? new Date(
+          typeof dbUser.last_daily_at === "string" && !dbUser.last_daily_at.endsWith("Z")
+            ? `${dbUser.last_daily_at}Z`
+            : dbUser.last_daily_at
+        )
+      : null;
     let canClaim = true;
     let nextDailySeconds = 0;
     if (lastDaily && !Number.isNaN(lastDaily.getTime())) {
@@ -119,7 +125,13 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const lastSpin = dbUser.last_spin_at ? new Date(dbUser.last_spin_at) : null;
+    const lastSpin = dbUser.last_spin_at
+      ? new Date(
+          typeof dbUser.last_spin_at === "string" && !dbUser.last_spin_at.endsWith("Z")
+            ? `${dbUser.last_spin_at}Z`
+            : dbUser.last_spin_at
+        )
+      : null;
     let canClaimPokemon = true;
     let nextClaimSeconds = 0;
     if (lastSpin && !Number.isNaN(lastSpin.getTime())) {

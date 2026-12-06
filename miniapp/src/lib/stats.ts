@@ -141,6 +141,7 @@ export function buildPokemonItemFromRow(
 
   return {
     id: Number(r.up_id),
+    raw_id: String(r.up_id),
     pokemon_id: pid,
     name: formattedName,
     nickname: r.nickname || formattedName,

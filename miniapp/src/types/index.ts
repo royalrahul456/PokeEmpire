@@ -39,6 +39,7 @@ export interface PlayerProfile {
 
 export interface PokemonItem {
   id: number;
+  raw_id?: string;
   pokemon_id: number;
   name: string;
   nickname?: string;
@@ -137,6 +138,7 @@ export interface PvpDuelSession {
   status: "IN_PROGRESS" | "AWAITING_SWITCH" | "VICTORY" | "DEFEAT";
   combat_log: string[];
   last_events?: BattleTurnEvent[];
+  reward_capped?: boolean;
   rewards?: {
     coins: number;
     xp: number;

@@ -21,11 +21,13 @@ export function isDatabaseConfigured(): boolean {
 export function getDbPool(): Pool {
   if (!pool) {
     const cleanDbUrl = getDatabaseUrl();
+    const caCert = process.env.DB_CA_CERT?.replace(/\\n/g, "\n");
+    const ssl = caCert
+      ? { ca: caCert, rejectUnauthorized: true }
+      : { rejectUnauthorized: false };
     pool = new Pool({
       connectionString: cleanDbUrl,
-      ssl: {
-        rejectUnauthorized: false,
-      },
+      ssl,
       max: 3,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 15000,

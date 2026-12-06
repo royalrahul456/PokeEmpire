@@ -43,7 +43,7 @@ const QUEST_META: Record<
 };
 
 export async function GET(req: NextRequest) {
-  const auth = requireUser(req);
+  const auth = await requireUser(req);
   if (!auth.ok) return auth.response;
 
   try {
@@ -57,8 +57,8 @@ export async function GET(req: NextRequest) {
       trainer_xp: number;
       current_streak: number;
       best_streak: number;
-      last_daily_at: string | null;
-      last_spin_at: string | null;
+      daily_elapsed_sec: number | null;
+      spin_elapsed_sec: number | null;
       pokemon_count: number | string;
       guild_id: number | null;
       guild_name: string | null;
@@ -71,7 +71,9 @@ export async function GET(req: NextRequest) {
     }>(
       `SELECT u.id, u.username, u.nickname, u.coins, u.poke_gems,
               u.trainer_level, u.trainer_xp, u.current_streak, u.best_streak,
-              u.last_daily_at, u.last_spin_at, u.is_vip, u.vip_tier,
+              EXTRACT(EPOCH FROM ((NOW() AT TIME ZONE 'UTC') - u.last_daily_at)) as daily_elapsed_sec,
+              EXTRACT(EPOCH FROM ((NOW() AT TIME ZONE 'UTC') - u.last_spin_at)) as spin_elapsed_sec,
+              u.is_vip, u.vip_tier,
               u.battle_wins, u.battle_losses,
               g.id as guild_id, g.name as guild_name, g.tag as guild_tag, gm.role as guild_role,
               (SELECT COUNT(*) FROM user_pokemon WHERE user_id = u.id) as pokemon_count
@@ -87,26 +89,25 @@ export async function GET(req: NextRequest) {
     }
 
     const u = rows[0];
-    const nowMs = Date.now();
-    const twentyFourHours = 24 * 60 * 60 * 1000;
+    const twentyFourHoursSec = 24 * 60 * 60;
 
     let canClaimDaily = true;
     let nextDailySeconds = 0;
-    if (u.last_daily_at) {
-      const diffMs = nowMs - new Date(u.last_daily_at).getTime();
-      if (Number.isFinite(diffMs) && diffMs < twentyFourHours) {
+    if (u.daily_elapsed_sec !== null && Number.isFinite(Number(u.daily_elapsed_sec))) {
+      const elapsed = Number(u.daily_elapsed_sec);
+      if (elapsed < twentyFourHoursSec) {
         canClaimDaily = false;
-        nextDailySeconds = Math.ceil((twentyFourHours - diffMs) / 1000);
+        nextDailySeconds = Math.max(1, Math.ceil(twentyFourHoursSec - elapsed));
       }
     }
 
     let canClaimPokemon = true;
     let nextClaimSeconds = 0;
-    if (u.last_spin_at) {
-      const diffMs = nowMs - new Date(u.last_spin_at).getTime();
-      if (Number.isFinite(diffMs) && diffMs < twentyFourHours) {
+    if (u.spin_elapsed_sec !== null && Number.isFinite(Number(u.spin_elapsed_sec))) {
+      const elapsed = Number(u.spin_elapsed_sec);
+      if (elapsed < twentyFourHoursSec) {
         canClaimPokemon = false;
-        nextClaimSeconds = Math.ceil((twentyFourHours - diffMs) / 1000);
+        nextClaimSeconds = Math.max(1, Math.ceil(twentyFourHoursSec - elapsed));
       }
     }
 

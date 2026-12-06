@@ -1,5 +1,7 @@
 # PokéEmpire PostgreSQL Database Schema
 
+> **Timezone Convention:** All `timestamp without time zone` columns shared with the Python bot (`users.last_daily_at`, `users.last_spin_at`, `users.vip_expiry`, `transaction_history.created_at`, `guilds.created_at`, `guild_members.joined_at`) store **naive UTC timestamps** (`datetime.utcnow()` in Python). The Mini App writes and compares these columns using `(NOW() AT TIME ZONE 'UTC')` so bot and Mini App cooldowns/expiries are always in the exact same timezone.
+
 Introspected directly from `information_schema.columns` and `pg_indexes` on the live PostgreSQL (`public` schema), cross-referenced with the Python bot (`database/models.py`, `handlers/*.py`, `utils/*.py`).
 
 ## Shared Tables (Bot + Mini App)
@@ -84,8 +86,12 @@ All balance and progression mutations in the Mini App use atomic SQL `UPDATE ...
 
 ### `miniapp_pvp_battles`
 - **Primary Key:** `battle_id` (`text NOT NULL`)
-- **Index:** `(user_id, status)`
+- **Indexes:** `(user_id, status)`, unique partial index `uq_miniapp_active_battle` on `(user_id)` where `status IN ('IN_PROGRESS', 'AWAITING_SWITCH')`
 - **Columns:** `battle_id`, `user_id` (`bigint NOT NULL`), `state` (`jsonb NOT NULL`), `status` (`text NOT NULL`), `settled` (`boolean NOT NULL DEFAULT false`), `turn` (`integer NOT NULL DEFAULT 1`), `created_at` (`timestamptz DEFAULT now()`), `updated_at` (`timestamptz DEFAULT now()`)
+
+### `miniapp_pvp_daily`
+- **Primary Key:** `(user_id, day)` (`bigint`, `date` in UTC)
+- **Columns:** `user_id`, `day`, `rewarded_wins` (`integer NOT NULL DEFAULT 0`), `coins_won` (`bigint NOT NULL DEFAULT 0`)
 
 ## Other Bot Tables
 `active_mines_games`, `active_spawn`, `auctions`, `auction_bids`, `banned_users`, `bug_reports`, `chat_message_stats`, `global_settings`, `group_settings`, `mystery_event_state`, `pokedex_items`, `pvp_battles`, `redeem_claims`, `redeem_codes`.

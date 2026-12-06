@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { PoolClient } from "pg";
 import { requireUser } from "@/lib/auth";
 import { isDatabaseConfigured, queryDb } from "@/lib/db";
 import { createBattleWithEscrow } from "@/lib/battleStore";
@@ -64,6 +65,7 @@ function buildFallbackGhostTeam(avgLevel: number): PokemonItem[] {
 }
 
 async function loadGhostOpponent(
+  client: PoolClient | null,
   excludeUserId: number,
   playerAvgLevel: number
 ): Promise<{ name: string; team: PokemonItem[] }> {
@@ -75,29 +77,29 @@ async function loadGhostOpponent(
   }
 
   try {
-    const owners = await queryDb<GhostOwnerRow>(
-      `SELECT u.id as user_id, u.username, u.nickname
+    const ownersSql = `SELECT u.id as user_id, u.username, u.nickname
        FROM users u
        WHERE u.id <> $1
          AND (SELECT COUNT(*) FROM user_pokemon up WHERE up.user_id = u.id) >= 3
        ORDER BY RANDOM()
-       LIMIT 1`,
-      [excludeUserId]
-    );
+       LIMIT 1`;
+    const owners = client
+      ? (await client.query<GhostOwnerRow>(ownersSql, [excludeUserId])).rows
+      : await queryDb<GhostOwnerRow>(ownersSql, [excludeUserId]);
 
     if (owners.length > 0) {
       const owner = owners[0];
-      const rows = await queryDb<DbPokemonRow>(
-        `SELECT up.id as up_id, up.pokemon_id, up.nickname, up.level, up.xp,
+      const rowsSql = `SELECT up.id as up_id, up.pokemon_id, up.nickname, up.level, up.xp,
                 up.iv_hp, up.iv_atk, up.iv_def, up.iv_spd, up.is_shiny, up.is_amv,
                 p.name, p.rarity, p.generation, p.image_url
          FROM user_pokemon up
          JOIN pokemon p ON p.id = up.pokemon_id
          WHERE up.user_id = $1
          ORDER BY up.level DESC, up.id DESC
-         LIMIT 3`,
-        [owner.user_id]
-      );
+         LIMIT 3`;
+      const rows = client
+        ? (await client.query<DbPokemonRow>(rowsSql, [owner.user_id])).rows
+        : await queryDb<DbPokemonRow>(rowsSql, [owner.user_id]);
 
       if (rows.length >= 3) {
         const minLevel = Math.max(1, Math.floor(playerAvgLevel * 0.9));
@@ -209,8 +211,8 @@ export async function POST(req: NextRequest) {
     const avgLevel =
       playerTeam.reduce((sum, m) => sum + (m.level || 15), 0) / playerTeam.length;
 
-    const result = await createBattleWithEscrow(auth.userId, bet, async () => {
-      const ghost = await loadGhostOpponent(auth.userId, avgLevel);
+    const result = await createBattleWithEscrow(auth.userId, bet, async (client) => {
+      const ghost = await loadGhostOpponent(client, auth.userId, avgLevel);
       const battleId = `battle_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
       const session: PvpDuelSession = {

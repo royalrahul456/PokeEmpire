@@ -1,4 +1,7 @@
+import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
+import { requireUser, clearBanCache } from "../auth";
+import * as db from "../db";
 import {
   calculatePvpDamage,
   calculateTurn,
@@ -276,5 +279,114 @@ describe("battleStore escrow, caps, abandonment & idempotent settlement", () => 
       if (origDbUrl) process.env.DATABASE_URL = origDbUrl;
       vi.restoreAllMocks();
     }
+  });
+
+  it("returns only the player's own stake on capped win with bet 500 and 0 with bet 0", async () => {
+    const origDbUrl = process.env.DATABASE_URL;
+    delete process.env.DATABASE_URL;
+    resetDevBattleStoreForTest();
+
+    try {
+      const userId = 777003;
+      // Exhaust 10 daily rewarded wins
+      for (let i = 1; i <= DAILY_REWARDED_PVP_WIN_CAP; i++) {
+        const bId = `b_exhaust_${i}`;
+        await createBattleWithEscrow(userId, 0, async () =>
+          makeSession({ battle_id: bId, user_id: userId, bet: 0 })
+        );
+        await settleBattleInTx(null, bId, userId, {
+          ...makeSession({ battle_id: bId, user_id: userId, bet: 0 }),
+          status: "VICTORY",
+        });
+      }
+
+      // 11th win with bet=0 pays 0
+      const zeroBet = await createBattleWithEscrow(userId, 0, async () =>
+        makeSession({ battle_id: "b_cap_zero", user_id: userId, bet: 0 })
+      );
+      expect(zeroBet.ok).toBe(true);
+      if (zeroBet.ok) {
+        const coinsBeforeZero = zeroBet.player?.coins ?? 0;
+        const wonZero: PvpDuelSession = { ...zeroBet.battle, status: "VICTORY" };
+        const settledZero = await settleBattleInTx(null, "b_cap_zero", userId, wonZero);
+        expect(wonZero.reward_capped).toBe(true);
+        expect(wonZero.rewards?.coins).toBe(0);
+        expect(settledZero.player?.coins).toBe(coinsBeforeZero);
+      }
+
+      // 12th win with bet=500 escrows 500 and returns exactly 500 (net 0 change)
+      const wagered = await createBattleWithEscrow(userId, 500, async () =>
+        makeSession({ battle_id: "b_cap_500", user_id: userId, bet: 500 })
+      );
+      expect(wagered.ok).toBe(true);
+      if (wagered.ok) {
+        const coinsAfterEscrow = wagered.player?.coins ?? 0;
+        const won500: PvpDuelSession = { ...wagered.battle, status: "VICTORY" };
+        const settled500 = await settleBattleInTx(null, "b_cap_500", userId, won500);
+        expect(won500.reward_capped).toBe(true);
+        expect(won500.rewards?.coins).toBe(500);
+        expect(won500.rewards?.xp).toBe(0);
+        expect(settled500.player?.coins).toBe(coinsAfterEscrow + 500);
+      }
+    } finally {
+      if (origDbUrl) process.env.DATABASE_URL = origDbUrl;
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("handles 20 parallel matchmake calls with 1 new battle, 19 resumed, and 1 escrow", async () => {
+    const origDbUrl = process.env.DATABASE_URL;
+    delete process.env.DATABASE_URL;
+    resetDevBattleStoreForTest();
+
+    try {
+      const userId = 777004;
+      let counter = 0;
+      const results = await Promise.all(
+        Array.from({ length: 20 }, () =>
+          createBattleWithEscrow(userId, 500, async () => {
+            counter += 1;
+            return makeSession({
+              battle_id: `b_parallel_${counter}`,
+              user_id: userId,
+              bet: 500,
+            });
+          })
+        )
+      );
+
+      expect(results.every((r) => r.ok)).toBe(true);
+      const okResults = results.filter((r) => r.ok);
+      const uniqueIds = new Set(okResults.map((r) => r.battle.battle_id));
+      expect(uniqueIds.size).toBe(1);
+      expect(okResults.filter((r) => !r.resumed).length).toBe(1);
+      expect(okResults.filter((r) => r.resumed).length).toBe(19);
+      expect(okResults[0].player?.coins).toBe(1000);
+    } finally {
+      if (origDbUrl) process.env.DATABASE_URL = origDbUrl;
+      vi.restoreAllMocks();
+    }
+  });
+});
+
+describe("requireUser banned_users enforcement", () => {
+  it("returns 403 { error: 'banned' } for banned users", async () => {
+    clearBanCache();
+    vi.spyOn(db, "isDatabaseConfigured").mockReturnValue(true);
+    vi.spyOn(db, "queryDb").mockResolvedValue([{ user_id: 888999 }]);
+
+    const req = new NextRequest("http://localhost:3000/api/player", {
+      headers: { "x-mock-user-id": "888999" },
+    });
+    const auth = await requireUser(req);
+    expect(auth.ok).toBe(false);
+    if (!auth.ok) {
+      expect(auth.response.status).toBe(403);
+      const body = (await auth.response.json()) as { error: string };
+      expect(body.error).toBe("banned");
+    }
+
+    vi.restoreAllMocks();
+    clearBanCache();
   });
 });

@@ -28,9 +28,9 @@ export function getDbPool(): Pool {
     pool = new Pool({
       connectionString: cleanDbUrl,
       ssl,
-      max: 3,
+      max: 20,
       idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 15000,
+      connectionTimeoutMillis: 30000,
       keepAlive: true,
     });
 

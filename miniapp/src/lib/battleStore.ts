@@ -27,7 +27,23 @@ interface DevMemoryRecord {
 const DEV_BATTLE_STORE = new Map<string, DevMemoryRecord>();
 const DEV_USER_BALANCES = new Map<number, PlayerSnapshot>();
 const DEV_DAILY_WINS = new Map<string, number>();
+const DEV_USER_LOCKS = new Map<number, Promise<void>>();
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
+
+async function withDevUserLock<T>(userId: number, fn: () => Promise<T>): Promise<T> {
+  const prev = DEV_USER_LOCKS.get(userId) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((res) => {
+    release = res;
+  });
+  DEV_USER_LOCKS.set(userId, prev.then(() => gate));
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
+}
 
 export function applyTrainerLevelUp(
   currentLevel: number,
@@ -189,137 +205,144 @@ export async function getActiveBattleForUser(
   });
 }
 
+const RETRYABLE_PG_CODES = new Set(["40001", "40P01", "55P03"]);
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export async function createBattleWithEscrow(
   userId: number,
   bet: number,
-  buildSession: () => Promise<PvpDuelSession>
+  buildSession: (client: PoolClient | null) => Promise<PvpDuelSession>
 ): Promise<
   | { ok: true; battle: PvpDuelSession; resumed: boolean; player: PlayerSnapshot | null }
   | { ok: false; status: number; error: string }
 > {
   if (shouldUseMemoryFallback()) {
-    const existing = await getActiveBattleForUser(userId);
-    if (existing) {
-      return {
-        ok: true,
-        battle: existing,
-        resumed: true,
-        player: getOrCreateDevPlayer(userId),
-      };
-    }
-    const player = getOrCreateDevPlayer(userId);
-    if (bet > 0) {
-      if (player.coins < bet) {
-        return { ok: false, status: 400, error: "Not enough coins" };
+    return withDevUserLock(userId, async () => {
+      const existing = await getActiveBattleForUser(userId);
+      if (existing) {
+        return {
+          ok: true,
+          battle: existing,
+          resumed: true,
+          player: getOrCreateDevPlayer(userId),
+        };
       }
-      player.coins -= bet;
-      DEV_USER_BALANCES.set(userId, player);
-    }
-    const session = await buildSession();
-    DEV_BATTLE_STORE.set(session.battle_id, {
-      row: {
-        battle_id: session.battle_id,
-        user_id: userId,
-        state: session,
-        status: session.status,
-        settled: false,
-        turn: session.turn,
-      },
-      updatedAt: Date.now(),
+      const player = getOrCreateDevPlayer(userId);
+      if (bet > 0) {
+        if (player.coins < bet) {
+          return { ok: false, status: 400, error: "Not enough coins" };
+        }
+        player.coins -= bet;
+        DEV_USER_BALANCES.set(userId, player);
+      }
+      const session = await buildSession(null);
+      DEV_BATTLE_STORE.set(session.battle_id, {
+        row: {
+          battle_id: session.battle_id,
+          user_id: userId,
+          state: session,
+          status: session.status,
+          settled: false,
+          turn: session.turn,
+        },
+        updatedAt: Date.now(),
+      });
+      return { ok: true, battle: session, resumed: false, player };
     });
-    return { ok: true, battle: session, resumed: false, player };
   }
 
-  return withTransaction(async (client) => {
-    // Serialize concurrent matchmake requests for the same user
-    const userLock = await client.query<{ id: number }>(
-      `SELECT id FROM users WHERE id = $1 FOR UPDATE`,
-      [userId]
-    );
-    if (userLock.rows.length === 0) {
-      return { ok: false, status: 404, error: "User not found" };
-    }
-
-    await expireStaleBattlesInTx(client, userId);
-
-    const existingRes = await client.query<{ state: PvpDuelSession }>(
-      `SELECT state FROM miniapp_pvp_battles
-       WHERE user_id = $1
-         AND status IN ('IN_PROGRESS', 'AWAITING_SWITCH')
-       ORDER BY updated_at DESC
-       LIMIT 1
-       FOR UPDATE`,
-      [userId]
-    );
-
-    if (existingRes.rows.length > 0) {
-      const player = await readPlayerSnapshot(userId, client);
-      return {
-        ok: true,
-        battle: existingRes.rows[0].state,
-        resumed: true,
-        player,
-      };
-    }
-
-    const session = await buildSession();
-
-    await client.query("SAVEPOINT sp_insert_battle");
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      await client.query(
-        `INSERT INTO miniapp_pvp_battles (battle_id, user_id, state, status, settled, turn)
-         VALUES ($1, $2, $3::jsonb, $4, FALSE, $5)`,
-        [session.battle_id, userId, JSON.stringify(session), session.status, session.turn]
-      );
-    } catch (err: unknown) {
-      const pgCode = (err as { code?: string } | null)?.code;
-      if (pgCode === "23505") {
-        await client.query("ROLLBACK TO SAVEPOINT sp_insert_battle");
-        const activeRes = await client.query<{ state: PvpDuelSession }>(
+      return await withTransaction(async (client) => {
+        // Serialize concurrent matchmake requests for the same user
+        const userLock = await client.query<{ id: number }>(
+          `SELECT id FROM users WHERE id = $1 FOR UPDATE`,
+          [userId]
+        );
+        if (userLock.rows.length === 0) {
+          return { ok: false as const, status: 404, error: "User not found" };
+        }
+
+        await expireStaleBattlesInTx(client, userId);
+
+        const existingRes = await client.query<{ state: PvpDuelSession }>(
           `SELECT state FROM miniapp_pvp_battles
            WHERE user_id = $1
              AND status IN ('IN_PROGRESS', 'AWAITING_SWITCH')
            ORDER BY updated_at DESC
-           LIMIT 1`,
+           LIMIT 1
+           FOR UPDATE`,
           [userId]
         );
-        const player = await readPlayerSnapshot(userId, client);
-        if (activeRes.rows.length > 0) {
+
+        if (existingRes.rows.length > 0) {
+          const player = await readPlayerSnapshot(userId, client);
           return {
-            ok: true,
-            battle: activeRes.rows[0].state,
+            ok: true as const,
+            battle: existingRes.rows[0].state,
             resumed: true,
             player,
           };
         }
+
+        if (bet > 0) {
+          const escrowRes = await client.query<{ coins: number }>(
+            `UPDATE users
+             SET coins = coins - $1
+             WHERE id = $2 AND coins >= $1
+             RETURNING coins`,
+            [bet, userId]
+          );
+          if (escrowRes.rows.length === 0) {
+            return { ok: false as const, status: 400, error: "Not enough coins" };
+          }
+          await recordTransaction(
+            client,
+            userId,
+            -bet,
+            "PVP_BET",
+            `Ghost Duel Wager (${bet.toLocaleString()} coins)`
+          );
+        }
+
+        const session = await buildSession(null);
+        await client.query(
+          `INSERT INTO miniapp_pvp_battles (battle_id, user_id, state, status, settled, turn)
+           VALUES ($1, $2, $3::jsonb, $4, FALSE, $5)`,
+          [session.battle_id, userId, JSON.stringify(session), session.status, session.turn]
+        );
+
+        const player = await readPlayerSnapshot(userId, client);
+        return { ok: true as const, battle: session, resumed: false, player };
+      });
+    } catch (err: unknown) {
+      const pgCode = (err as { code?: string } | null)?.code;
+      if (pgCode === "23505") {
+        // Unique violation on uq_miniapp_active_battle: transaction aborted and rolled back escrow.
+        // Read and return the active battle cleanly with 200.
+        const [active, player] = await Promise.all([
+          getActiveBattleForUser(userId),
+          readPlayerSnapshot(userId).catch(() => null),
+        ]);
+        if (active) {
+          return { ok: true, battle: active, resumed: true, player };
+        }
+      }
+      if (pgCode && RETRYABLE_PG_CODES.has(pgCode) && attempt < 2) {
+        await sleep(25 + Math.floor(Math.random() * 60));
+        continue;
+      }
+      if (pgCode && RETRYABLE_PG_CODES.has(pgCode)) {
+        return { ok: false, status: 503, error: "Server busy, please retry" };
       }
       throw err;
     }
+  }
 
-    if (bet > 0) {
-      const escrowRes = await client.query<{ coins: number }>(
-        `UPDATE users
-         SET coins = coins - $1
-         WHERE id = $2 AND coins >= $1
-         RETURNING coins`,
-        [bet, userId]
-      );
-      if (escrowRes.rows.length === 0) {
-        await client.query("ROLLBACK TO SAVEPOINT sp_insert_battle");
-        return { ok: false, status: 400, error: "Not enough coins" };
-      }
-      await recordTransaction(
-        client,
-        userId,
-        -bet,
-        "PVP_BET",
-        `Ghost Duel Wager (${bet.toLocaleString()} coins)`
-      );
-    }
-
-    const player = await readPlayerSnapshot(userId, client);
-    return { ok: true, battle: session, resumed: false, player };
-  });
+  return { ok: false, status: 503, error: "Server busy, please retry" };
 }
 
 /**
@@ -350,10 +373,11 @@ export async function settleBattleInTx(
       const key = getUtcDayKey(userId);
       const winsToday = DEV_DAILY_WINS.get(key) ?? 0;
       if (winsToday >= DAILY_REWARDED_PVP_WIN_CAP) {
-        payoutCoins = 0;
+        // Return player's own stake if bet > 0; withhold opponent half & XP bonus
+        payoutCoins = finalState.bet > 0 ? finalState.bet : 0;
         addedXp = 0;
         finalState.reward_capped = true;
-        finalState.rewards = { coins: 0, xp: 0 };
+        finalState.rewards = { coins: payoutCoins, xp: 0 };
       } else {
         DEV_DAILY_WINS.set(key, winsToday + 1);
         finalState.reward_capped = false;
@@ -400,10 +424,11 @@ export async function settleBattleInTx(
     );
     const rewardedWins = Number(dailyRes.rows[0]?.rewarded_wins ?? 0);
     if (rewardedWins >= DAILY_REWARDED_PVP_WIN_CAP) {
-      payoutCoins = 0;
+      // Return player's own stake if bet > 0; withhold opponent half & XP bonus
+      payoutCoins = finalState.bet > 0 ? finalState.bet : 0;
       addedXp = 0;
       finalState.reward_capped = true;
-      finalState.rewards = { coins: 0, xp: 0 };
+      finalState.rewards = { coins: payoutCoins, xp: 0 };
     } else {
       finalState.reward_capped = false;
       finalState.rewards = { coins: payoutCoins, xp: addedXp };

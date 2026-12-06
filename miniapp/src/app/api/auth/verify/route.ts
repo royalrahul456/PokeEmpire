@@ -1,36 +1,50 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireUser } from "@/lib/auth";
+import { queryDb, withTransaction } from "@/lib/db";
+import { getNextLevelXp } from "@/lib/stats";
 import { getTelegramBotToken, TelegramUserData, verifyTelegramInitData } from "@/lib/telegram";
-import { queryDb } from "@/lib/db";
 import { PlayerProfile } from "@/types";
 
-export async function POST(req: NextRequest) {
-  try {
-    const body = await req.json();
-    const { init_data, mock_user_id, mock_username, mock_nickname } = body;
+export const dynamic = "force-dynamic";
 
-    let tgUser: TelegramUserData | null = null;
-    if (init_data) {
+export async function POST(req: NextRequest) {
+  let userId: number;
+  let tgUser: TelegramUserData | undefined;
+
+  const auth = requireUser(req);
+  if (auth.ok) {
+    userId = auth.userId;
+    tgUser = auth.user;
+  } else {
+    // Also allow init_data in POST body if header wasn't set, still strictly verified
+    let body: { init_data?: string } = {};
+    try {
+      body = await req.json();
+    } catch {
+      return auth.response;
+    }
+    if (!body.init_data) {
+      return auth.response;
+    }
+    try {
       const botToken = getTelegramBotToken();
-      const res = verifyTelegramInitData(init_data, botToken);
-      if (res.isValid && res.user) {
-        tgUser = res.user;
-      } else if (process.env.NODE_ENV === "production") {
+      const res = verifyTelegramInitData(body.init_data, botToken);
+      if (!res.isValid || !res.user?.id) {
         return NextResponse.json({ error: "Invalid Telegram initData" }, { status: 401 });
       }
-    } else if (process.env.NODE_ENV === "production") {
-      return NextResponse.json({ error: "Telegram initData required" }, { status: 401 });
+      userId = Number(res.user.id);
+      tgUser = res.user;
+    } catch {
+      return NextResponse.json({ error: "Server authentication is not configured" }, { status: 500 });
     }
+  }
 
-    const userId = tgUser?.id || mock_user_id || 6593485710;
-    const username = tgUser?.username || mock_username || "TheDarkKratosX";
-    const nickname = tgUser?.first_name || mock_nickname || "R ꫝ፝֟፝ ʜ ᴜ ʟㅤ⸙";
+  const username = tgUser?.username || null;
+  const nickname = tgUser?.first_name || "Trainer";
 
-    let dbUser: any = null;
-    let guildInfo: any = null;
-    let pokemonCount = 0;
-
-    try {
-      const rows = await queryDb(
+  try {
+    const { dbUser, guildInfo, pokemonCount } = await withTransaction(async (client) => {
+      const existing = await client.query(
         `SELECT u.*, g.id as guild_id, g.name as guild_name, g.tag as guild_tag, gm.role as guild_role,
                 (SELECT COUNT(*) FROM user_pokemon WHERE user_id = u.id) as pokemon_count
          FROM users u
@@ -40,92 +54,100 @@ export async function POST(req: NextRequest) {
         [userId]
       );
 
-      if (rows && rows.length > 0) {
-        dbUser = rows[0];
-        pokemonCount = Number(dbUser.pokemon_count || 0);
-        if (dbUser.guild_id) {
-          guildInfo = {
-            id: dbUser.guild_id,
-            name: dbUser.guild_name,
-            tag: dbUser.guild_tag,
-            role: dbUser.guild_role,
-          };
-        }
-      } else {
-        // Register new trainer in database
-        const insertRes = await queryDb(
-          `INSERT INTO users (id, username, nickname, coins, poke_gems, trainer_level, trainer_xp)
-           VALUES ($1, $2, $3, 1000, 25, 1, 0)
-           RETURNING *`,
-          [userId, username, nickname]
-        );
-        dbUser = insertRes[0];
-
-        // Seed 3 starter pokemon for the new user if they have none
-        const starterIds = [4, 7, 1]; // Charmander, Squirtle, Bulbasaur
-        for (const pid of starterIds) {
-          try {
-            await queryDb(
-              `INSERT INTO user_pokemon (user_id, pokemon_id, nickname, level, xp, iv_hp, iv_atk, iv_def, iv_spd)
-               VALUES ($1, $2, (SELECT name FROM pokemon WHERE id = $2 LIMIT 1), 15, 50, 24, 26, 22, 28)
-               ON CONFLICT DO NOTHING`,
-              [userId, pid]
-            );
-          } catch (e) {
-            // Ignore starter conflict
-          }
-        }
-        pokemonCount = 3;
+      if (existing.rows.length > 0) {
+        const u = existing.rows[0];
+        return {
+          dbUser: u,
+          pokemonCount: Number(u.pokemon_count || 0),
+          guildInfo: u.guild_id
+            ? {
+                id: Number(u.guild_id),
+                name: u.guild_name,
+                tag: u.guild_tag,
+                role: u.guild_role,
+              }
+            : null,
+        };
       }
-    } catch (dbErr: any) {
-      console.warn("Database fallback in auth/verify:", dbErr.message);
-      dbUser = {
-        id: userId,
-        username,
-        nickname,
-        coins: 1500,
-        poke_gems: 30,
-        trainer_level: 5,
-        trainer_xp: 220,
-        current_streak: 3,
-        best_streak: 5,
-        is_vip: false,
-        vip_tier: null,
-      };
-      pokemonCount = 3;
-    }
 
-    // Daily Claim Cooldown calculation
+      const insertRes = await client.query(
+        `INSERT INTO users (
+           id, username, nickname, coins, poke_gems, has_shiny_charm,
+           current_streak, best_streak, catches_today, trainer_level, trainer_xp, created_at
+         )
+         VALUES ($1, $2, $3, 1000, 25, FALSE, 0, 0, 0, 1, 0, NOW())
+         ON CONFLICT (id) DO UPDATE SET username = COALESCE(EXCLUDED.username, users.username)
+         RETURNING *`,
+        [userId, username, nickname]
+      );
+
+      const starterIds = [4, 7, 1];
+      for (const pid of starterIds) {
+        await client.query(
+          `INSERT INTO user_pokemon (
+             user_id, pokemon_id, nickname, is_shiny, is_amv, form_index,
+             level, xp, iv_hp, iv_atk, iv_def, iv_spd, caught_at
+           )
+           SELECT $1, $2, COALESCE((SELECT name FROM pokemon WHERE id = $2 LIMIT 1), 'Starter'),
+                  FALSE, FALSE, 0, 15, 50, 24, 26, 22, 28, NOW()
+           WHERE NOT EXISTS (SELECT 1 FROM user_pokemon WHERE user_id = $1 AND pokemon_id = $2)`,
+          [userId, pid]
+        );
+      }
+
+      const countRes = await client.query(
+        `SELECT COUNT(*)::int AS cnt FROM user_pokemon WHERE user_id = $1`,
+        [userId]
+      );
+
+      return {
+        dbUser: insertRes.rows[0],
+        pokemonCount: Number(countRes.rows[0]?.cnt || 0),
+        guildInfo: null,
+      };
+    });
+
     const lastDaily = dbUser.last_daily_at ? new Date(dbUser.last_daily_at) : null;
     let canClaim = true;
-    let nextClaimSeconds = 0;
-    if (lastDaily) {
+    let nextDailySeconds = 0;
+    if (lastDaily && !Number.isNaN(lastDaily.getTime())) {
       const diffMs = Date.now() - lastDaily.getTime();
       const twentyFourHours = 24 * 60 * 60 * 1000;
       if (diffMs < twentyFourHours) {
         canClaim = false;
-        nextClaimSeconds = Math.floor((twentyFourHours - diffMs) / 1000);
+        nextDailySeconds = Math.ceil((twentyFourHours - diffMs) / 1000);
       }
     }
 
-    const photoUrl = tgUser?.photo_url || dbUser?.avatar_url || "/profile-avatar.png";
+    const lastSpin = dbUser.last_spin_at ? new Date(dbUser.last_spin_at) : null;
+    let canClaimPokemon = true;
+    let nextClaimSeconds = 0;
+    if (lastSpin && !Number.isNaN(lastSpin.getTime())) {
+      const diffMs = Date.now() - lastSpin.getTime();
+      const twentyFourHours = 24 * 60 * 60 * 1000;
+      if (diffMs < twentyFourHours) {
+        canClaimPokemon = false;
+        nextClaimSeconds = Math.ceil((twentyFourHours - diffMs) / 1000);
+      }
+    }
 
+    const level = Number(dbUser.trainer_level || 1);
     const player: PlayerProfile = {
       id: Number(dbUser.id),
-      username: dbUser.username || username || "TheDarkKratosX",
-      nickname: dbUser.nickname || nickname || "Rahul",
-      avatar_url: photoUrl,
+      username: dbUser.username || "",
+      nickname: dbUser.nickname || "",
+      avatar_url: tgUser?.photo_url || undefined,
       coins: Number(dbUser.coins || 0),
       gems: Number(dbUser.poke_gems || 0),
-      level: Number(dbUser.trainer_level || 1),
+      level,
       xp: Number(dbUser.trainer_xp || 0),
-      next_level_xp: (Number(dbUser.trainer_level || 1)) * 100,
+      next_level_xp: getNextLevelXp(level),
       current_streak: Number(dbUser.current_streak || 0),
       best_streak: Number(dbUser.best_streak || 0),
       can_claim_daily: canClaim,
-      next_daily_seconds: nextClaimSeconds,
-      can_claim_pokemon: true,
-      next_claim_seconds: 0,
+      next_daily_seconds: nextDailySeconds,
+      can_claim_pokemon: canClaimPokemon,
+      next_claim_seconds: nextClaimSeconds,
       pokemon_count: pokemonCount,
       guild_id: guildInfo?.id || null,
       guild_name: guildInfo?.name || null,
@@ -133,16 +155,16 @@ export async function POST(req: NextRequest) {
       guild_role: guildInfo?.role || null,
       is_vip: Boolean(dbUser.is_vip),
       vip_tier: dbUser.vip_tier || null,
-      pvp_wins: Number(dbUser.battle_wins ?? dbUser.pvp_wins ?? 0),
-      pvp_losses: Number(dbUser.battle_losses ?? dbUser.pvp_losses ?? 0),
+      pvp_wins: Number(dbUser.battle_wins ?? 0),
+      pvp_losses: Number(dbUser.battle_losses ?? 0),
     };
 
-    return NextResponse.json({
-      success: true,
-      authenticated: Boolean(tgUser),
-      player,
-    });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    // Ensure non-null queryDb import is used if needed; keep clean
+    void queryDb;
+    return NextResponse.json({ authenticated: true, player });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Database unavailable";
+    console.error("Auth verify DB error:", msg);
+    return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
   }
 }

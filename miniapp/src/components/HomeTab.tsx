@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { PlayerProfile, NavTab } from "@/types";
+import { BotQuest, PlayerProfile, NavTab } from "@/types";
 import {
   Sparkles,
   Flame,
@@ -17,10 +17,12 @@ import {
   ShoppingBag
 } from "lucide-react";
 import { triggerTelegramHaptic } from "@/lib/telegram";
-import { BOT_QUESTS, MYSTERY_BOXES } from "@/lib/battleEngine";
+import { MYSTERY_BOXES } from "@/lib/battleEngine";
+import { displayName } from "@/lib/text";
 
 interface HomeTabProps {
   player: PlayerProfile | null;
+  quests: BotQuest[];
   onNavigate: (tab: NavTab) => void;
   onClaimDaily: () => Promise<void>;
   isClaiming: boolean;
@@ -28,6 +30,7 @@ interface HomeTabProps {
 
 export const HomeTab: React.FC<HomeTabProps> = ({
   player,
+  quests,
   onNavigate,
   onClaimDaily,
   isClaiming,
@@ -66,7 +69,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             <div>
               <div className="flex items-center space-x-1.5">
                 <h2 className="font-black text-base tracking-tight text-slate-900 dark:text-white">
-                  {player?.nickname || player?.username || "Trainer"}
+                  {displayName(player?.nickname, player?.username)}
                 </h2>
                 {player?.is_vip && (
                   <span className="bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 text-[9px] font-black px-1.5 py-0.2 rounded tracking-wide shadow-sm">
@@ -110,7 +113,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           <div className="flex justify-between text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1">
             <span>Trainer Progress</span>
             <span className="font-mono text-violet-600 dark:text-violet-300">
-              {player?.xp || 0} / {player?.next_level_xp || 100} XP
+              {player?.xp || 0} / {player?.next_level_xp || 200} XP
             </span>
           </div>
           <div className="w-full h-2 bg-slate-200/80 dark:bg-slate-950/80 rounded-full overflow-hidden border border-white/20 dark:border-white/5 shadow-inner">
@@ -119,7 +122,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               style={{
                 width: `${Math.min(
                   100,
-                  Math.max(8, (((player?.xp || 0) % 100) / 100) * 100)
+                  Math.max(4, ((player?.xp || 0) / Math.max(1, player?.next_level_xp || 200)) * 100)
                 )}%`,
               }}
             />
@@ -253,7 +256,16 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         </div>
 
         <div className="space-y-2">
-          {BOT_QUESTS.slice(0, 3).map((quest) => (
+          {quests.length === 0 ? (
+            <div
+              data-glass="true"
+              data-config='{"blurAmount":0.22,"refraction":0.3,"cornerRadius":22}'
+              className="liquid-glass rounded-[22px] p-4 text-center text-xs text-slate-500 dark:text-slate-400 font-medium"
+            >
+              No active quests in database yet. Use /quests in the bot to initialize!
+            </div>
+          ) : (
+            quests.slice(0, 3).map((quest) => (
             <div
               key={quest.id}
               data-glass="true"
@@ -287,7 +299,8 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 <div className="text-[10px] font-mono text-violet-500">+{quest.reward_xp} XP</div>
               </div>
             </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
 

@@ -1,55 +1,94 @@
 import { NextRequest, NextResponse } from "next/server";
-import { queryDb } from "@/lib/db";
+import { requireUser } from "@/lib/auth";
+import { getArtCatalogItem } from "@/lib/catalog";
+import { withTransaction } from "@/lib/db";
+import { sendTelegramMessage } from "@/lib/notify";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const auth = requireUser(req);
+  if (!auth.ok) return auth.response;
+
+  let body: { itemId?: string | number; item_id?: string | number; id?: string | number };
   try {
-    const body = await req.json();
-    const { userId, pokemonId, name, formIndex, gemCost, rarity } = body;
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
 
-    const uId = Number(userId || 999001);
-    const cost = Number(gemCost || 150);
+  const item = getArtCatalogItem(body.itemId ?? body.item_id ?? body.id);
+  if (!item) {
+    return NextResponse.json({ error: "Invalid custom art catalog item" }, { status: 400 });
+  }
 
-    // Verify user balance
-    let currentGems = 1000;
-    try {
-      const uRes = await queryDb(`SELECT id, poke_gems, coins FROM users WHERE id = $1 LIMIT 1`, [uId]);
-      if (uRes && uRes.length > 0) {
-        currentGems = Number(uRes[0].poke_gems || 0);
-        if (currentGems < cost) {
-          return NextResponse.json(
-            { error: "Insufficient PokeGems", currentGems, required: cost },
-            { status: 400 }
-          );
-        }
+  try {
+    const result = await withTransaction(async (client) => {
+      const deduct = await client.query<{ poke_gems: number }>(
+        `UPDATE users
+         SET poke_gems = COALESCE(poke_gems, 0) - $1
+         WHERE id = $2 AND COALESCE(poke_gems, 0) >= $1
+         RETURNING poke_gems`,
+        [item.gemCost, auth.userId]
+      );
 
-        // Deduct gems
-        await queryDb(`UPDATE users SET poke_gems = poke_gems - $1 WHERE id = $2`, [cost, uId]);
-
-        // Insert Pokemon into collection with custom form
-        await queryDb(
-          `INSERT INTO user_pokemon (user_id, pokemon_id, form_index, nickname, level, xp, iv_hp, iv_atk, iv_def, iv_spd)
-           VALUES ($1, $2, $3, $4, 50, 0, 31, 31, 31, 31)`,
-          [uId, pokemonId || 6, formIndex || 1, `${name} (Custom Art)`]
+      if (deduct.rows.length === 0) {
+        const exists = await client.query<{ poke_gems: number }>(
+          `SELECT COALESCE(poke_gems, 0) as poke_gems FROM users WHERE id = $1 LIMIT 1`,
+          [auth.userId]
         );
-
-        const updated = await queryDb(`SELECT poke_gems, coins FROM users WHERE id = $1 LIMIT 1`, [uId]);
-        return NextResponse.json({
-          success: true,
-          message: `Successfully acquired ${name}!`,
-          remainingGems: Number(updated[0]?.poke_gems ?? (currentGems - cost)),
-        });
+        if (exists.rows.length === 0) {
+          return { ok: false as const, status: 404, error: "User not found" };
+        }
+        return {
+          ok: false as const,
+          status: 400,
+          error: "Insufficient PokeGems",
+          currentGems: Number(exists.rows[0].poke_gems),
+          required: item.gemCost,
+        };
       }
-    } catch (dbErr: any) {
-      console.warn("Shop buy-art DB fallback:", dbErr.message);
+
+      const isShiny = item.id === "6";
+      await client.query(
+        `INSERT INTO user_pokemon (
+           user_id, pokemon_id, nickname, is_shiny, is_amv, form_index,
+           level, xp, iv_hp, iv_atk, iv_def, iv_spd, caught_at
+         )
+         VALUES ($1, $2, $3, $4, TRUE, $5, 50, 0, 31, 31, 31, 31, NOW())`,
+        [auth.userId, item.pokemonId, `${item.name} (${item.formName})`, isShiny, item.formIndex]
+      );
+
+      return {
+        ok: true as const,
+        remainingGems: Number(deduct.rows[0].poke_gems),
+      };
+    });
+
+    if (!result.ok) {
+      return NextResponse.json(
+        {
+          error: result.error,
+          currentGems: result.currentGems,
+          required: result.required,
+        },
+        { status: result.status }
+      );
     }
 
-    // Fallback response for offline/mock test
+    void sendTelegramMessage(
+      auth.userId,
+      `🎨 <b>Custom Art Unlocked!</b>\nPokémon: <b>${item.name}</b> (${item.formName})\nCost: 💎 ${item.gemCost} PokeGems\nRemaining: 💎 ${result.remainingGems}`
+    );
+
     return NextResponse.json({
       success: true,
-      message: `Successfully acquired ${name}!`,
-      remainingGems: Math.max(0, currentGems - cost),
+      message: `Successfully acquired ${item.name}!`,
+      remainingGems: result.remainingGems,
     });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to purchase" }, { status: 500 });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Database unavailable";
+    console.error("POST /api/shop/buy-art error:", msg);
+    return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
   }
 }

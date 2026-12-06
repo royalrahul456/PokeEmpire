@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authenticateBattleRequest } from "@/lib/telegram";
+import { requireUser } from "@/lib/auth";
 import { getActiveBattleForUser, readPlayerSnapshot } from "@/lib/battleStore";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(req: NextRequest) {
-  const auth = authenticateBattleRequest(req);
-  if (!auth.ok) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = requireUser(req);
+  if (!auth.ok) return auth.response;
 
   try {
     const [battle, player] = await Promise.all([

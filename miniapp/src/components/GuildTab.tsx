@@ -19,6 +19,8 @@ import {
   Edit2
 } from "lucide-react";
 import { triggerTelegramHaptic } from "@/lib/telegram";
+import { apiFetch } from "@/lib/api";
+import { displayName, formatDate, initial } from "@/lib/text";
 import { TelegramAnimatedEmoji } from "@/components/TelegramAnimatedEmoji";
 
 interface GuildTabProps {
@@ -56,15 +58,11 @@ export const GuildTab: React.FC<GuildTabProps> = ({ player, onRefreshPlayer }) =
   const [errorMsg, setErrorMsg] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    fetchGuildData();
-  }, [player?.id]);
-
   const fetchGuildData = async () => {
     setLoading(true);
     try {
       if (player?.id) {
-        const myRes = await fetch(`/api/guild/my?user_id=${player.id}`);
+        const myRes = await apiFetch(`/api/guild/my`);
         const myData = await myRes.json();
         if (myData.in_guild && myData.guild) {
           setMyGuild(myData.guild);
@@ -73,7 +71,7 @@ export const GuildTab: React.FC<GuildTabProps> = ({ player, onRefreshPlayer }) =
         }
       }
 
-      const listRes = await fetch(`/api/guild/list`);
+      const listRes = await apiFetch(`/api/guild/list`);
       const listData = await listRes.json();
       if (listData.guilds) {
         setAllGuilds(listData.guilds);
@@ -85,6 +83,13 @@ export const GuildTab: React.FC<GuildTabProps> = ({ player, onRefreshPlayer }) =
     }
   };
 
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void fetchGuildData();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [player?.id]);
+
   const handleCreateGuild = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!player) return;
@@ -94,11 +99,10 @@ export const GuildTab: React.FC<GuildTabProps> = ({ player, onRefreshPlayer }) =
     triggerTelegramHaptic("medium");
 
     try {
-      const res = await fetch("/api/guild/create", {
+      const res = await apiFetch("/api/guild/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          user_id: player.id,
           name: newGuildName,
           tag: newGuildTag,
           flag: newGuildFlag,
@@ -119,8 +123,8 @@ export const GuildTab: React.FC<GuildTabProps> = ({ player, onRefreshPlayer }) =
       setNewGuildTag("");
       await fetchGuildData();
       await onRefreshPlayer();
-    } catch (err: any) {
-      setErrorMsg(err.message || "Network error");
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Network error");
     } finally {
       setSubmitting(false);
     }
@@ -133,11 +137,10 @@ export const GuildTab: React.FC<GuildTabProps> = ({ player, onRefreshPlayer }) =
     triggerTelegramHaptic("medium");
 
     try {
-      const res = await fetch("/api/guild/join", {
+      const res = await apiFetch("/api/guild/join", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          user_id: player.id,
           guild_id: guildId,
         }),
       });
@@ -153,8 +156,8 @@ export const GuildTab: React.FC<GuildTabProps> = ({ player, onRefreshPlayer }) =
       triggerTelegramHaptic("success");
       await fetchGuildData();
       await onRefreshPlayer();
-    } catch (err: any) {
-      setErrorMsg(err.message || "Network error joining guild");
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Network error joining guild");
     }
   };
 
@@ -165,11 +168,10 @@ export const GuildTab: React.FC<GuildTabProps> = ({ player, onRefreshPlayer }) =
     setSubmitting(true);
 
     try {
-      const res = await fetch("/api/guild/set-flag", {
+      const res = await apiFetch("/api/guild/set-flag", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          userId: player.id,
           guildId: myGuild.id,
           flag: flagId,
         }),
@@ -411,13 +413,13 @@ export const GuildTab: React.FC<GuildTabProps> = ({ player, onRefreshPlayer }) =
                   className="liquid-glass rounded-2xl p-3 flex items-center justify-between hover:scale-[1.01] transition-all"
                 >
                   <div className="flex items-center space-x-2.5 relative z-10">
-                    <div className="w-8 h-8 rounded-xl bg-violet-500/10 flex items-center justify-center font-bold text-xs text-violet-600 dark:text-violet-300">
-                      {member.nickname.charAt(0)}
+                    <div className="w-8 h-8 rounded-xl bg-violet-500/15 flex items-center justify-center font-bold text-xs text-violet-600 dark:text-violet-300">
+                      {initial(displayName(member.nickname, member.username))}
                     </div>
                     <div>
                       <div className="flex items-center space-x-1.5">
                         <span className="font-bold text-xs text-slate-900 dark:text-white">
-                          {member.nickname}
+                          {displayName(member.nickname, member.username)}
                         </span>
                         {member.role === "leader" ? (
                           <span className="text-[9px] bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black px-1.5 py-0.2 rounded shadow-sm flex items-center space-x-0.5">
@@ -431,13 +433,13 @@ export const GuildTab: React.FC<GuildTabProps> = ({ player, onRefreshPlayer }) =
                         ) : null}
                       </div>
                       <span className="text-[10px] text-slate-400 font-mono">
-                        Lv.{member.level} • @{member.username}
+                        Lv.{member.level}{member.username ? ` • @${member.username}` : ""}
                       </span>
                     </div>
                   </div>
 
                   <span className="text-[10px] text-slate-400 font-mono relative z-10">
-                    {new Date(member.joined_at).toLocaleDateString()}
+                    {formatDate(member.joined_at)}
                   </span>
                 </div>
               ))}

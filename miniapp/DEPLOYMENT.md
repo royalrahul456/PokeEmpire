@@ -1,82 +1,37 @@
-# 🚀 Hosting PokéEmpire Mini App
+# Hosting PokéEmpire Mini App
 
-This guide explains how to host the PokéEmpire Telegram Mini App (`miniapp/`) directly from this repository with free SSL, high-performance edge caching, and Telegram WebApp integration.
+This guide explains how to host the PokéEmpire Telegram Mini App (`miniapp/`) on Vercel with PostgreSQL/Supabase and Telegram WebApp integration.
 
----
-
-## ⚡ Option 1: Vercel (Recommended — 1-Click Free Hosting)
-
-Vercel is the creator and official home of Next.js, providing native support for App Router, dynamic serverless API routes, and edge networks.
-
-### Steps:
-1. Go to **[vercel.com](https://vercel.com)** and sign in with GitHub.
-2. Click **"Add New..."** ➔ **"Project"**.
-3. Import your repository: **`royalrahul456/PokeEmpire`**.
-4. In the configuration screen:
-   - **Framework Preset**: Next.js (auto-detected)
-   - **Root Directory**: Click **Edit** and select **`miniapp`**.
-5. **Environment Variables** (Optional — defaults are already configured in code):
-   - `DATABASE_URL`: Your PostgreSQL / Supabase connection URL
-   - `BOT_TOKEN`: Your Telegram Bot Token from `@BotFather`
-6. Click **Deploy**.
-7. In ~60 seconds, your Mini App is live with a production HTTPS domain (e.g. `https://pokeempire-miniapp.vercel.app`).
+> **Important:** Vercel Hobby is strictly for **non-commercial** personal projects. For commercial use, upgrade to Vercel Pro or self-host on a VPS/Docker.
 
 ---
 
-## 🌐 Option 2: Netlify (Free Hosting via `netlify.toml`)
+## 1. Required Environment Variables
 
-This repository already includes `netlify.toml` pre-configured to build the Next.js app inside `miniapp/` using `@netlify/plugin-nextjs`.
+Set these in your deployment provider (Vercel Project Settings → Environment Variables) and in `.env.local` for local development:
 
-### Steps:
-1. Go to **[netlify.com](https://netlify.com)** and log in with GitHub.
-2. Click **"Add new site"** ➔ **"Import an existing project"**.
-3. Select **`royalrahul456/PokeEmpire`**.
-4. Netlify will automatically detect settings from `netlify.toml`:
-   - Base directory: `miniapp`
-   - Build command: `npm run build`
-   - Publish directory: `.next`
-5. Click **"Deploy site"**.
+- `DATABASE_URL` — PostgreSQL / Supabase connection URL (recommended: Supabase Pooler in `ap-southeast-2`)
+- `TELEGRAM_BOT_TOKEN` — Your Telegram Bot Token from `@BotFather` (required for `initData` HMAC-SHA256 verification and battle/shop notifications)
+- `WEBAPP_URL` — The deployed HTTPS URL of your Mini App (e.g. `https://pokeempire-miniapp.vercel.app`), also configured on the Python bot
 
 ---
 
-## 🐳 Option 3: Docker / Render / Railway / Self-Hosted VPS
+## 2. Deploy to Vercel (`syd1` Region)
 
-If you want to host on Render, Railway, or your own Linux VPS using PM2 or Docker:
+`vercel.json` is pre-configured with `"regions": ["syd1"]` to colocate serverless functions with the `ap-southeast-2` PostgreSQL database.
 
-### Manual Node.js / PM2:
-```bash
-cd miniapp
-npm install
-npm run build
-npm run start
-```
-By default, the server listens on `http://0.0.0.0:3000` (or the port specified by the `PORT` environment variable).
+1. Go to [vercel.com](https://vercel.com) and import your repository.
+2. Set **Framework Preset** to `Next.js` and **Root Directory** to `miniapp`.
+3. Add `DATABASE_URL`, `TELEGRAM_BOT_TOKEN`, and `WEBAPP_URL` in **Environment Variables**.
+4. Click **Deploy**.
+5. Apply `db/rls.sql` on your PostgreSQL database to enable Row Level Security on all public tables.
 
 ---
 
-## 📱 Linking the Mini App to Telegram Bot
+## 3. Configure Telegram Menu Button (`@BotFather`)
 
-Once your Mini App is deployed (for example `https://pokeempire-miniapp.vercel.app`):
-
-### 1. Update the Bot Environment Variable
-In your bot hosting settings (Render / VPS `.env` file):
-```env
-WEBAPP_URL=https://your-deployed-domain.vercel.app
-```
-Then restart the bot.
-
-### 2. Configure Telegram Menu Button (@BotFather)
 1. Open [@BotFather](https://t.me/BotFather) on Telegram and send `/mybots`.
-2. Select your bot (e.g. `@pokeempirebot`).
-3. Tap **Bot Settings** ➔ **Menu Button** ➔ **Configure menu button**.
-4. Send your deployed HTTPS URL (e.g. `https://your-deployed-domain.vercel.app`).
-5. Set button title: `⚡ PokéEmpire App`.
-
-### 3. Create a Direct Link (`/newapp`)
-1. In [@BotFather](https://t.me/BotFather), send `/newapp`.
-2. Select your bot.
-3. Enter App Title (e.g. `PokéEmpire`).
-4. Enter Description and upload logo (or skip).
-5. Enter your deployed HTTPS URL.
-6. Choose a short name (e.g. `app`).
-7. Your direct launch URL is ready: `https://t.me/your_bot_username/app`!
+2. Select your bot and tap **Bot Settings** → **Menu Button** → **Configure menu button**.
+3. Send your deployed HTTPS `WEBAPP_URL` (e.g. `https://pokeempire-miniapp.vercel.app`).
+4. Set the button title (e.g. `⚡ PokéEmpire App`).
+5. Update `WEBAPP_URL` in your Python bot's `.env` and restart the bot.

@@ -127,7 +127,7 @@ export const TelegramAnimatedEmoji: React.FC<TelegramAnimatedEmojiProps> = ({
   const { box, text, rounded } = sizeMap[size];
 
   // Parse if emoji is raw tag `<tg-emoji emoji-id="12345">🛡️</tg-emoji>`
-  let resolvedKey = (emoji || "shield").trim().toLowerCase();
+  const resolvedKey = (emoji || "shield").trim().toLowerCase();
   let parsedEmojiId = emojiId;
   let fallbackChar = "🛡️";
 

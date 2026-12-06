@@ -1,35 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireUser } from "@/lib/auth";
 import { queryDb } from "@/lib/db";
 import { LeaderboardEntry } from "@/types";
 
-function getFallbackEntries(type: string): LeaderboardEntry[] {
-  if (type === "guilds") {
-    return [
-      { rank: 1, id: 101, username: "[MYTH] Dragon Legion", nickname: "Dragon Legion", level: 5, score: 2500000, sub_label: "28 Members", badge_emoji: "🥇" },
-      { rank: 2, id: 102, username: "[ELEC] Lightning Clan", nickname: "Lightning Clan", level: 4, score: 1450000, sub_label: "24 Members", badge_emoji: "🥈" },
-      { rank: 3, id: 103, username: "[SHDW] Shadow Syndicate", nickname: "Shadow Syndicate", level: 4, score: 980000, sub_label: "19 Members", badge_emoji: "🥉" },
-    ];
-  } else if (type === "catches") {
-    return [
-      { rank: 1, id: 1, username: "RedChampion", nickname: "Red", avatar_url: "/profile-avatar.png", level: 50, score: 385, sub_label: "Catches", badge_emoji: "🥇" },
-      { rank: 2, id: 2, username: "BlueOak", nickname: "Blue", avatar_url: "/profile-avatar.png", level: 48, score: 342, sub_label: "Catches", badge_emoji: "🥈" },
-      { rank: 3, id: 3, username: "CynthiaSinnoh", nickname: "Cynthia", avatar_url: "/profile-avatar.png", level: 46, score: 310, sub_label: "Catches", badge_emoji: "🥉" },
-    ];
-  } else if (type === "streak") {
-    return [
-      { rank: 1, id: 1, username: "RedChampion", nickname: "Red", avatar_url: "/profile-avatar.png", level: 50, score: 45, sub_label: "Day Streak", badge_emoji: "🥇" },
-      { rank: 2, id: 2, username: "BlueOak", nickname: "Blue", avatar_url: "/profile-avatar.png", level: 48, score: 38, sub_label: "Day Streak", badge_emoji: "🥈" },
-      { rank: 3, id: 3, username: "CynthiaSinnoh", nickname: "Cynthia", avatar_url: "/profile-avatar.png", level: 46, score: 29, sub_label: "Day Streak", badge_emoji: "🥉" },
-    ];
-  }
-  return [
-    { rank: 1, id: 1, username: "RedChampion", nickname: "Red", avatar_url: "/profile-avatar.png", level: 50, score: 450000, sub_label: "Coins", badge_emoji: "🥇" },
-    { rank: 2, id: 2, username: "BlueOak", nickname: "Blue", avatar_url: "/profile-avatar.png", level: 48, score: 320000, sub_label: "Coins", badge_emoji: "🥈" },
-    { rank: 3, id: 3, username: "CynthiaSinnoh", nickname: "Cynthia", avatar_url: "/profile-avatar.png", level: 46, score: 280000, sub_label: "Coins", badge_emoji: "🥉" },
-  ];
-}
+export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  const auth = requireUser(req);
+  if (!auth.ok) return auth.response;
+
   const { searchParams } = new URL(req.url);
   const type = searchParams.get("type") || "coins";
 
@@ -37,27 +16,38 @@ export async function GET(req: NextRequest) {
     let entries: LeaderboardEntry[] = [];
 
     if (type === "guilds") {
-      const rows = await queryDb(
+      const rows = await queryDb<{
+        id: number | string;
+        name: string;
+        tag: string;
+        level: number;
+        score: number;
+        members: number | string;
+      }>(
         `SELECT g.id, g.name, g.tag, g.level, g.treasury as score,
                 (SELECT COUNT(*) FROM guild_members WHERE guild_id = g.id) as members
          FROM guilds g
          ORDER BY g.treasury DESC, g.level DESC LIMIT 25`
       );
 
-      if (rows && rows.length > 0) {
-        entries = rows.map((r: any, idx: number) => ({
-          rank: idx + 1,
-          id: Number(r.id),
-          username: `[${r.tag}] ${r.name}`,
-          nickname: r.name,
-          level: Number(r.level || 1),
-          score: Number(r.score || 0),
-          sub_label: `${r.members || 1} Members`,
-          badge_emoji: idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : "🏰",
-        }));
-      }
+      entries = rows.map((r, idx) => ({
+        rank: idx + 1,
+        id: Number(r.id),
+        username: `[${r.tag}] ${r.name}`,
+        nickname: r.name,
+        level: Number(r.level || 1),
+        score: Number(r.score || 0),
+        sub_label: `${r.members || 1} Members`,
+        badge_emoji: idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : "🏰",
+      }));
     } else if (type === "catches") {
-      const rows = await queryDb(
+      const rows = await queryDb<{
+        id: number | string;
+        username: string | null;
+        nickname: string | null;
+        level: number;
+        score: number | string;
+      }>(
         `SELECT u.id, u.username, u.nickname, u.trainer_level as level,
                 COUNT(up.id) as score
          FROM users u
@@ -66,69 +56,68 @@ export async function GET(req: NextRequest) {
          ORDER BY score DESC LIMIT 25`
       );
 
-      if (rows && rows.length > 0) {
-        entries = rows.map((r: any, idx: number) => ({
-          rank: idx + 1,
-          id: Number(r.id),
-          username: r.username || `Trainer_${r.id}`,
-          nickname: r.nickname || "Trainer",
-          avatar_url: "/profile-avatar.png",
-          level: Number(r.level || 1),
-          score: Number(r.score || 0),
-          sub_label: "Catches",
-          badge_emoji: idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : "🎒",
-        }));
-      }
+      entries = rows.map((r, idx) => ({
+        rank: idx + 1,
+        id: Number(r.id),
+        username: r.username || "",
+        nickname: r.nickname || "",
+        level: Number(r.level || 1),
+        score: Number(r.score || 0),
+        sub_label: "Catches",
+        badge_emoji: idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : "🎒",
+      }));
     } else if (type === "streak") {
-      const rows = await queryDb(
+      const rows = await queryDb<{
+        id: number | string;
+        username: string | null;
+        nickname: string | null;
+        level: number;
+        score: number;
+      }>(
         `SELECT id, username, nickname, trainer_level as level, current_streak as score
          FROM users
          ORDER BY current_streak DESC LIMIT 25`
       );
 
-      if (rows && rows.length > 0) {
-        entries = rows.map((r: any, idx: number) => ({
-          rank: idx + 1,
-          id: Number(r.id),
-          username: r.username || `Trainer_${r.id}`,
-          nickname: r.nickname || "Trainer",
-          avatar_url: "/profile-avatar.png",
-          level: Number(r.level || 1),
-          score: Number(r.score || 0),
-          sub_label: "Day Streak",
-          badge_emoji: idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : "🔥",
-        }));
-      }
+      entries = rows.map((r, idx) => ({
+        rank: idx + 1,
+        id: Number(r.id),
+        username: r.username || "",
+        nickname: r.nickname || "",
+        level: Number(r.level || 1),
+        score: Number(r.score || 0),
+        sub_label: "Day Streak",
+        badge_emoji: idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : "🔥",
+      }));
     } else {
-      // Default: "coins"
-      const rows = await queryDb(
+      const rows = await queryDb<{
+        id: number | string;
+        username: string | null;
+        nickname: string | null;
+        level: number;
+        score: number;
+      }>(
         `SELECT id, username, nickname, trainer_level as level, coins as score
          FROM users
          ORDER BY coins DESC LIMIT 25`
       );
 
-      if (rows && rows.length > 0) {
-        entries = rows.map((r: any, idx: number) => ({
-          rank: idx + 1,
-          id: Number(r.id),
-          username: r.username || `Trainer_${r.id}`,
-          nickname: r.nickname || "Trainer",
-          avatar_url: "/profile-avatar.png",
-          level: Number(r.level || 1),
-          score: Number(r.score || 0),
-          sub_label: "Coins",
-          badge_emoji: idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : "🪙",
-        }));
-      }
-    }
-
-    // Resilient fallback entries if database is empty
-    if (!entries || entries.length === 0) {
-      entries = getFallbackEntries(type);
+      entries = rows.map((r, idx) => ({
+        rank: idx + 1,
+        id: Number(r.id),
+        username: r.username || "",
+        nickname: r.nickname || "",
+        level: Number(r.level || 1),
+        score: Number(r.score || 0),
+        sub_label: "Coins",
+        badge_emoji: idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : "🪙",
+      }));
     }
 
     return NextResponse.json({ entries });
-  } catch (err: any) {
-    return NextResponse.json({ entries: getFallbackEntries(type) });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Database unavailable";
+    console.error("GET /api/leaderboard error:", msg);
+    return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
   }
 }

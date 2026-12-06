@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authenticateBattleRequest } from "@/lib/telegram";
+import { requireUser } from "@/lib/auth";
 import { isDatabaseConfigured, queryDb } from "@/lib/db";
 import { createBattleWithEscrow } from "@/lib/battleStore";
 import { ALLOWED_BETS, getPokemonMovesByTypes } from "@/lib/battleEngine";
@@ -9,7 +9,10 @@ import {
   DbPokemonRow,
   resolvePokemonTypes,
 } from "@/lib/stats";
+import { displayName } from "@/lib/text";
 import { PokemonItem, PvpDuelSession } from "@/types";
+
+export const dynamic = "force-dynamic";
 
 interface MatchmakeBody {
   bet?: number;
@@ -23,13 +26,15 @@ interface GhostOwnerRow {
 }
 
 function normalizePlayerPokemon(mon: PokemonItem): PokemonItem {
-  const types = resolvePokemonTypes(mon.name, mon.types);
+  const types = resolvePokemonTypes(mon.name, undefined, mon.pokemon_id);
   const stats = calculatePokemonStats(
     mon.level || 15,
     mon.iv_hp,
     mon.iv_atk,
     mon.iv_def,
-    mon.iv_spd
+    mon.iv_spd,
+    mon.pokemon_id,
+    mon.name
   );
   return {
     ...mon,
@@ -123,8 +128,8 @@ async function loadGhostOpponent(
           const cappedLevel = Math.min(maxLevel, Math.max(minLevel, rawLevel));
           return buildPokemonItemFromRow(r, cappedLevel);
         });
-        const displayName = owner.nickname || owner.username || `Trainer_${owner.user_id}`;
-        return { name: displayName, team };
+        const oppName = displayName(owner.nickname, owner.username);
+        return { name: oppName, team };
       }
     }
   } catch (err: unknown) {
@@ -139,10 +144,8 @@ async function loadGhostOpponent(
 }
 
 export async function POST(req: NextRequest) {
-  const auth = authenticateBattleRequest(req);
-  if (!auth.ok) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = requireUser(req);
+  if (!auth.ok) return auth.response;
 
   try {
     const body = (await req.json()) as MatchmakeBody;

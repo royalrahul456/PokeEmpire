@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
+  BotQuest,
   mergePlayerSnapshot,
   NavTab,
   PlayerProfile,
@@ -17,11 +18,12 @@ import { LeaderboardTab } from "@/components/LeaderboardTab";
 import { ProfileTab } from "@/components/ProfileTab";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { LiquidGlassScene } from "@/components/LiquidGlass";
+import { apiFetch } from "@/lib/api";
 import {
-  getTelegramInitDataHeader,
   getTelegramWebApp,
   triggerTelegramHaptic,
 } from "@/lib/telegram";
+import { displayName, initial } from "@/lib/text";
 import { useTheme } from "@/lib/themeContext";
 import { Palette } from "lucide-react";
 
@@ -29,9 +31,11 @@ export default function PokeEmpireMiniApp() {
   const { theme, setTheme, resolvedTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<NavTab>("home");
   const [player, setPlayer] = useState<PlayerProfile | null>(null);
+  const [quests, setQuests] = useState<BotQuest[]>([]);
   const [roster, setRoster] = useState<PokemonItem[]>([]);
   const [battle, setBattle] = useState<PvpDuelSession | null>(null);
   const [loading, setLoading] = useState(true);
+  const [serverError, setServerError] = useState(false);
   const [isClaiming, setIsClaiming] = useState(false);
   const [isBattleActionLoading, setIsBattleActionLoading] = useState(false);
   const [showForfeitConfirm, setShowForfeitConfirm] = useState(false);
@@ -63,82 +67,140 @@ export default function PokeEmpireMiniApp() {
     setTimeout(() => setToastMessage(""), 3500);
   };
 
+  // Load User Pokemon Roster
+  const loadUserData = useCallback(async () => {
+    try {
+      const res = await apiFetch(`/api/pokemon`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.roster) setRoster(data.roster);
+    } catch (e) {
+      console.warn("Error loading user pokemon:", e);
+    }
+  }, []);
+
+  const refreshPlayer = useCallback(async () => {
+    try {
+      const res = await apiFetch(`/api/player`);
+      if (!res.ok) {
+        if (res.status >= 500) setServerError(true);
+        return;
+      }
+      const data = await res.json();
+      if (data.player) {
+        setServerError(false);
+        setPlayer((prev) => ({
+          ...data.player,
+          avatar_url: telegramPhoto || data.player.avatar_url || prev?.avatar_url,
+        }));
+      }
+      if (Array.isArray(data.quests)) {
+        setQuests(data.quests);
+      }
+    } catch {
+      setServerError(true);
+    }
+  }, [telegramPhoto]);
+
+  const initApp = useCallback(async () => {
+    setLoading(true);
+    setServerError(false);
+    const tg = getTelegramWebApp();
+
+    let initData = "";
+    if (tg) {
+      try {
+        tg.expand();
+        tg.ready();
+        tg.setHeaderColor(resolvedTheme === "dark" ? "#06030c" : "#f5f6ff");
+        tg.setBackgroundColor(resolvedTheme === "dark" ? "#06030c" : "#f5f6ff");
+        initData = tg.initData || "";
+      } catch (e) {
+        console.warn("Telegram SDK initialization note:", e);
+      }
+    }
+
+    try {
+      const tgUser = tg?.initDataUnsafe?.user;
+      const tgPhoto = tgUser?.photo_url;
+      if (tgPhoto) {
+        setTelegramPhoto(tgPhoto);
+      }
+
+      const authRes = await apiFetch("/api/auth/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ init_data: initData }),
+      });
+
+      if (!authRes.ok) {
+        setServerError(true);
+        return;
+      }
+
+      const authData = await authRes.json();
+      if (authData.player) {
+        if (tgPhoto) {
+          authData.player.avatar_url = tgPhoto;
+        }
+        setPlayer(authData.player);
+        await Promise.all([loadUserData(), refreshPlayer()]);
+
+        try {
+          const activeRes = await apiFetch("/api/battle/active");
+          if (activeRes.ok) {
+            const activeData = (await activeRes.json()) as {
+              battle?: PvpDuelSession | null;
+              player?: PlayerSnapshot | null;
+            };
+            if (activeData.player) {
+              setPlayer((prev) => mergePlayerSnapshot(prev, activeData.player ?? null));
+            }
+            if (activeData.battle) {
+              setBattle(activeData.battle);
+              setActiveTab("battle");
+            }
+          }
+        } catch {
+          // Active battle check is best-effort on startup
+        }
+      } else {
+        setServerError(true);
+      }
+    } catch (err) {
+      console.error("Auth verify error:", err);
+      setServerError(true);
+    } finally {
+      setLoading(false);
+    }
+  }, [loadUserData, refreshPlayer, resolvedTheme]);
+
   // 1. Initial Authentication & Telegram WebApp Initialization
   useEffect(() => {
-    const initApp = async () => {
-      setLoading(true);
-      const tg = getTelegramWebApp();
+    const t = setTimeout(() => {
+      void initApp();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [initApp]);
 
-      let initData = "";
-      if (tg) {
-        try {
-          tg.expand();
-          tg.ready();
-          tg.setHeaderColor(resolvedTheme === "dark" ? "#06030c" : "#f5f6ff");
-          tg.setBackgroundColor(resolvedTheme === "dark" ? "#06030c" : "#f5f6ff");
-          initData = tg.initData || "";
-        } catch (e) {
-          console.warn("Telegram SDK initialization note:", e);
-        }
-      }
-
-      try {
-        const tgUser = tg?.initDataUnsafe?.user;
-        const tgPhoto = tgUser?.photo_url;
-        if (tgPhoto) {
-          setTelegramPhoto(tgPhoto);
-        }
-
-        const authRes = await fetch("/api/auth/verify", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            init_data: initData,
-            mock_user_id: tgUser?.id || 6593485710,
-            mock_username: tgUser?.username || "TheDarkKratosX",
-            mock_nickname: tgUser?.first_name || "R ꫝ፝֟፝ ʜ ᴜ ʟㅤ⸙",
-            photo_url: tgPhoto || null,
-          }),
-        });
-
-        const authData = await authRes.json();
-        if (authData.player) {
-          if (tgPhoto) {
-            authData.player.avatar_url = tgPhoto;
-          }
-          setPlayer(authData.player);
-          await loadUserData(authData.player.id);
-
-          try {
-            const activeRes = await fetch("/api/battle/active", {
-              headers: { ...getTelegramInitDataHeader() },
-            });
-            if (activeRes.ok) {
-              const activeData = (await activeRes.json()) as {
-                battle?: PvpDuelSession | null;
-                player?: PlayerSnapshot | null;
-              };
-              if (activeData.player) {
-                setPlayer((prev) => mergePlayerSnapshot(prev, activeData.player ?? null));
-              }
-              if (activeData.battle) {
-                setBattle(activeData.battle);
-                setActiveTab("battle");
-              }
-            }
-          } catch {
-            // Active battle check is best-effort on startup
-          }
-        }
-      } catch (err) {
-        console.error("Auth verify error:", err);
-      } finally {
-        setLoading(false);
+  // 1b. Refresh player on focus (visibilitychange) and every 30s while open
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === "visible" && player) {
+        void refreshPlayer();
       }
     };
-
-    initApp();
-  }, []);
+    document.addEventListener("visibilitychange", onVisibility);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible" && player) {
+        void refreshPlayer();
+      }
+    }, 30000);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      clearInterval(timer);
+    };
+  }, [player, refreshPlayer]);
 
   // 2. Telegram BackButton & ClosingConfirmation synchronization
   useEffect(() => {
@@ -192,26 +254,6 @@ export default function PokeEmpireMiniApp() {
     }
   }, [battle, activeTab]);
 
-  // Load User Pokemon Roster
-  const loadUserData = async (userId: number) => {
-    try {
-      const res = await fetch(`/api/pokemon?user_id=${userId}`);
-      const data = await res.json();
-      if (data.roster) setRoster(data.roster);
-    } catch (e) {
-      console.warn("Error loading user pokemon:", e);
-    }
-  };
-
-  const refreshPlayer = async () => {
-    if (!player) return;
-    try {
-      const res = await fetch(`/api/player?user_id=${player.id}`);
-      const data = await res.json();
-      if (data.player) setPlayer(data.player);
-    } catch (e) {}
-  };
-
   // Daily Claim
   const handleClaimDaily = async () => {
     if (!player || isClaiming) return;
@@ -219,10 +261,8 @@ export default function PokeEmpireMiniApp() {
     triggerTelegramHaptic("medium");
 
     try {
-      const res = await fetch("/api/player/claim-daily", {
+      const res = await apiFetch("/api/player/claim-daily", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user_id: player.id }),
       });
       const data = await res.json();
       if (res.ok) {
@@ -230,14 +270,19 @@ export default function PokeEmpireMiniApp() {
         showToast(data.message || "Daily reward claimed!");
         setPlayer({
           ...player,
-          coins: player.coins + (data.reward_coins || 350),
-          gems: player.gems + (data.reward_gems || 5),
+          coins: Number(data.coins ?? player.coins + (data.reward_coins || 0)),
+          gems: Number(data.gems ?? player.gems + (data.reward_gems || 0)),
           can_claim_daily: false,
-          current_streak: player.current_streak + 1,
+          current_streak: Number(data.current_streak ?? player.current_streak + 1),
+          best_streak: Number(data.best_streak ?? player.best_streak),
         });
+      } else {
+        triggerTelegramHaptic("error");
+        showToast(data.error || "Could not claim daily reward");
       }
-    } catch (e) {
+    } catch {
       triggerTelegramHaptic("error");
+      showToast("Can't reach the server. Retry");
     } finally {
       setIsClaiming(false);
     }
@@ -245,9 +290,7 @@ export default function PokeEmpireMiniApp() {
 
   const fetchActiveBattle = async () => {
     try {
-      const res = await fetch("/api/battle/active", {
-        headers: { ...getTelegramInitDataHeader() },
-      });
+      const res = await apiFetch("/api/battle/active");
       if (!res.ok) return;
       const data = (await res.json()) as {
         battle?: PvpDuelSession | null;
@@ -280,11 +323,10 @@ export default function PokeEmpireMiniApp() {
 
     setIsBattleActionLoading(true);
     try {
-      const res = await fetch("/api/battle/matchmake", {
+      const res = await apiFetch("/api/battle/matchmake", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...getTelegramInitDataHeader(),
         },
         body: JSON.stringify({
           bet,
@@ -329,11 +371,10 @@ export default function PokeEmpireMiniApp() {
     setIsBattleActionLoading(true);
 
     try {
-      const res = await fetch("/api/battle/action", {
+      const res = await apiFetch("/api/battle/action", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...getTelegramInitDataHeader(),
         },
         body: JSON.stringify({
           battle_id: battle.battle_id,
@@ -427,15 +468,16 @@ export default function PokeEmpireMiniApp() {
         >
           {/* Circular Telegram Avatar with clean subtle border */}
           <div className="relative w-10 h-10 rounded-full shrink-0">
-            <div className="w-full h-full rounded-full overflow-hidden bg-slate-800 border border-white/60 dark:border-white/20 shadow-md ring-2 ring-white/30">
-              <img
-                src={telegramPhoto || player?.avatar_url || "/profile-avatar.png"}
-                alt={player?.nickname || "Trainer"}
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = "/profile-avatar.png";
-                }}
-              />
+            <div className="w-full h-full rounded-full overflow-hidden bg-gradient-to-br from-violet-600 to-indigo-600 border border-white/60 dark:border-white/20 shadow-md ring-2 ring-white/30 flex items-center justify-center text-white font-black text-sm">
+              {telegramPhoto || player?.avatar_url ? (
+                <img
+                  src={telegramPhoto || player?.avatar_url}
+                  alt={displayName(player?.nickname, player?.username)}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span>{initial(displayName(player?.nickname, player?.username))}</span>
+              )}
             </div>
             {/* Live Online Dot */}
             <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white/90 dark:border-[#1b1f33]" />
@@ -446,7 +488,7 @@ export default function PokeEmpireMiniApp() {
               {greeting}
             </div>
             <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center space-x-1.5 mt-0.5">
-              <span>{player?.nickname || "R ͥ ͣ ͫ H U L 🌲 📖"}</span>
+              <span>{displayName(player?.nickname, player?.username)}</span>
               {player?.is_vip && (
                 <span className="bg-amber-400 text-slate-950 font-black text-[8px] px-1 py-0.2 rounded shadow-sm">
                   VIP
@@ -468,7 +510,7 @@ export default function PokeEmpireMiniApp() {
             title="Trainer Coins"
           >
             <span>🪙</span>
-            <span>{(player?.coins ?? 1576597).toLocaleString()}</span>
+            <span>{(player?.coins ?? 0).toLocaleString()}</span>
           </div>
 
           {/* Circular Theme Palette Button */}
@@ -496,9 +538,24 @@ export default function PokeEmpireMiniApp() {
       {/* PRIMARY TAB VIEWPORTS                                         */}
       {/* ============================================================== */}
       <div className="flex-1 p-3.5 relative z-10">
+        {serverError && !player && (
+          <div className="liquid-glass rounded-2xl p-6 text-center space-y-3 my-6">
+            <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+              Can&apos;t reach the server. Retry
+            </p>
+            <button
+              onClick={() => void initApp()}
+              className="px-4 py-2 rounded-xl text-xs font-black bg-violet-600 text-white active:scale-95 transition"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
         {activeTab === "home" && (
           <HomeTab
             player={player}
+            quests={quests}
             onNavigate={(tab) => {
               triggerTelegramHaptic("light");
               setActiveTab(tab);

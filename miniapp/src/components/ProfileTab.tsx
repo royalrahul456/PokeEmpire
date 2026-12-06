@@ -2,7 +2,9 @@
 
 import React, { useState, useEffect } from "react";
 import { PlayerProfile, PokemonItem } from "@/types";
-import { triggerTelegramHaptic } from "@/lib/telegram";
+import { getTelegramWebApp, triggerTelegramHaptic } from "@/lib/telegram";
+import { apiFetch } from "@/lib/api";
+import { displayName as formatDisplayName } from "@/lib/text";
 import {
   Sparkles,
   ChevronRight,
@@ -203,14 +205,12 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   const [telegramPhoto, setTelegramPhoto] = useState<string | null>(null);
 
   useEffect(() => {
-    // Detect Telegram avatar
-    if (typeof window !== "undefined") {
-      const tg = (window as any).Telegram?.WebApp;
+    const t = setTimeout(() => {
+      const tg = getTelegramWebApp();
       const photo = tg?.initDataUnsafe?.user?.photo_url;
       if (photo) {
         setTelegramPhoto(photo);
       }
-      // Load saved tag from localStorage if available (reset legacy hunter tags)
       const savedTag = localStorage.getItem("pokeempire_user_tag");
       if (savedTag && !savedTag.includes("Newbie") && !savedTag.includes("E-Rank") && !savedTag.includes("Swordsman")) {
         setUserTag(savedTag);
@@ -218,7 +218,8 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         setUserTag("⚡ Pokémon Master");
         localStorage.setItem("pokeempire_user_tag", "⚡ Pokémon Master");
       }
-    }
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   const showToast = (msg: string) => {
@@ -242,7 +243,11 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   // Referral Invite
   const handleInvite = () => {
     triggerTelegramHaptic("medium");
-    const refId = player?.id || 6593485710;
+    if (!player?.id) {
+      showToast("⚠️ Profile not loaded yet.");
+      return;
+    }
+    const refId = player.id;
     const botUrl = `https://t.me/PokeEmpire_bot?start=ref_${refId}`;
     const shareText = `Join me in PokeEmpire! Build your team, catch rare Pokémon, and battle together! 🎮⚡`;
     const tgShareUrl = `https://t.me/share/url?url=${encodeURIComponent(botUrl)}&text=${encodeURIComponent(shareText)}`;
@@ -251,7 +256,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
       navigator.clipboard.writeText(botUrl).catch(() => {});
     }
 
-    const tg = typeof window !== "undefined" ? (window as any).Telegram?.WebApp : null;
+    const tg = getTelegramWebApp();
     if (tg?.initData && tg?.openTelegramLink) {
       tg.openTelegramLink(tgShareUrl);
     } else if (typeof window !== "undefined") {
@@ -264,7 +269,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   // Buy Pokemon Art directly with PokeGems
   const handleBuyArt = async (art: CustomArtItem) => {
     triggerTelegramHaptic("medium");
-    const currentGems = player?.gems ?? 1000;
+    const currentGems = player?.gems ?? 0;
     if (currentGems < art.gemCost) {
       showToast(`⚠️ You need 💎 ${art.gemCost} PokeGems. Upgrade your VIP or earn gems!`);
       return;
@@ -272,16 +277,11 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
 
     setIsProcessing(`art-${art.id}`);
     try {
-      const res = await fetch("/api/shop/buy-art", {
+      const res = await apiFetch("/api/shop/buy-art", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          userId: player?.id || 6593485710,
-          pokemonId: art.pokemonId,
-          name: art.name,
-          formIndex: art.id,
-          gemCost: art.gemCost,
-          rarity: art.rarity,
+          itemId: String(art.id),
         }),
       });
 
@@ -306,25 +306,27 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   // Direct VIP Purchase (Cash / INR / UPI / Telegram Stars only - NOT PokeGems)
   const handleBuyVip = (plan: VipPlan) => {
     triggerTelegramHaptic("heavy");
-    const paymentMsg = `Hi! I want to activate ${plan.tier} (₹${plan.inrPrice}) for my PokeEmpire Trainer ID #${player?.id || 6593485710}.`;
+    const trainerTag = player?.id ? `#${player.id}` : "";
+    const paymentMsg = `Hi! I want to activate ${plan.tier} (₹${plan.inrPrice}) for my PokeEmpire Trainer ID ${trainerTag}.`;
     const tgUrl = `https://t.me/TheDarkKratosX?text=${encodeURIComponent(paymentMsg)}`;
 
     showToast(`💳 Opening payment for ${plan.tier} (₹${plan.inrPrice})...`);
 
-    if (typeof window !== "undefined" && (window as any).Telegram?.WebApp?.openTelegramLink) {
-      (window as any).Telegram.WebApp.openTelegramLink(tgUrl);
-    } else {
+    const tg = getTelegramWebApp();
+    if (tg?.openTelegramLink) {
+      tg.openTelegramLink(tgUrl);
+    } else if (typeof window !== "undefined") {
       window.open(tgUrl, "_blank");
     }
   };
 
   // Profile data
-  const displayName = player?.nickname || "R ꫝ፝֟፝ ʜ ᴜ ʟㅤ⸙";
-  const displayUsername = player?.username ? `@${player.username}` : "@TheDarkKratosX";
-  const userCoins = player?.coins ?? 1576597;
-  const userPokemon = player?.pokemon_count || roster.length || 342;
+  const displayName = formatDisplayName(player?.nickname, player?.username);
+  const displayUsername = player?.username ? `@${player.username}` : "Trainer";
+  const userCoins = player?.coins ?? 0;
+  const userPokemon = player?.pokemon_count ?? roster.length ?? 0;
   const userStreak = player?.current_streak ?? 0;
-  const userGems = player?.gems ?? 523;
+  const userGems = player?.gems ?? 0;
 
   // Active avatar (Telegram real photo first, then player avatar, then fallback)
   const avatarSrc = telegramPhoto || player?.avatar_url || "/profile-avatar.png";

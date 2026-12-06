@@ -23,7 +23,7 @@ export const LiquidGlassScene: React.FC<LiquidGlassSceneProps> = ({
 interface LiquidGlassCardProps {
   children: React.ReactNode;
   className?: string;
-  config?: Record<string, any>;
+  config?: Record<string, unknown>;
   onClick?: () => void;
   style?: React.CSSProperties;
 }

@@ -125,18 +125,24 @@ export const BattleTab: React.FC<BattleTabProps> = ({
     }
   }, [battle?.combat_log]);
 
+  const handleMoveClick = async (idx: number) => {
+    if (isActionLoading || isAnimating || battle?.status !== "IN_PROGRESS") return;
+    triggerTelegramHaptic("heavy");
+    await onAttack(idx);
+  };
+
   // Turn timer countdown (15s per turn during battle)
   useEffect(() => {
     if (!battle || battle.status !== "IN_PROGRESS") return;
 
-    setTurnTimeLeft(15);
+    const resetTimer = setTimeout(() => setTurnTimeLeft(15), 0);
     const interval = setInterval(() => {
       setTurnTimeLeft((prev) => {
         if (prev <= 1) {
           // Time expired! Auto attack with primary move
           clearInterval(interval);
           triggerTelegramHaptic("warning");
-          handleMoveClick(0);
+          void handleMoveClick(0);
           return 0;
         }
         if (prev === 4) {
@@ -146,7 +152,10 @@ export const BattleTab: React.FC<BattleTabProps> = ({
       });
     }, 1000);
 
-    return () => clearInterval(interval);
+    return () => {
+      clearTimeout(resetTimer);
+      clearInterval(interval);
+    };
   }, [battle?.turn, battle?.status]);
 
   // Save customized squad to localStorage
@@ -206,8 +215,8 @@ export const BattleTab: React.FC<BattleTabProps> = ({
     const events = battle?.last_events;
     if (!events || events.length === 0) return;
 
-    setIsAnimating(true);
     const timers: ReturnType<typeof setTimeout>[] = [];
+    timers.push(setTimeout(() => setIsAnimating(true), 0));
 
     events.forEach((ev, idx) => {
       const t = setTimeout(() => {
@@ -235,12 +244,6 @@ export const BattleTab: React.FC<BattleTabProps> = ({
       timers.forEach((t) => clearTimeout(t));
     };
   }, [battle?.turn, battle?.status, battle?.last_events]);
-
-  const handleMoveClick = async (idx: number) => {
-    if (isActionLoading || isAnimating || battle?.status !== "IN_PROGRESS") return;
-    triggerTelegramHaptic("heavy");
-    await onAttack(idx);
-  };
 
   // ==============================================================
   // VIEW A: ACTIVE TURN-BASED COMBAT ARENA

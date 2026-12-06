@@ -64,8 +64,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const saved = localStorage.getItem("pokeempire_theme") as ThemeMode | null;
     const initialMode = saved || "system";
-    setThemeState(initialMode);
-    applyTheme(initialMode);
+    const t = setTimeout(() => {
+      setThemeState(initialMode);
+      applyTheme(initialMode);
+    }, 0);
 
     // Listen to Telegram theme change
     const tg = getTelegramWebApp();
@@ -77,9 +79,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       };
       tg.onEvent("themeChanged", handleThemeChange);
       return () => {
+        clearTimeout(t);
         tg.offEvent?.("themeChanged", handleThemeChange);
       };
     }
+    return () => clearTimeout(t);
   }, []);
 
   const setTheme = (mode: ThemeMode) => {

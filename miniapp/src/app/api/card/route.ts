@@ -1,12 +1,47 @@
 import { NextRequest, NextResponse } from "next/server";
 
+export const dynamic = "force-dynamic";
+
+const ALLOWED_MEDIA_HOSTS = new Set([
+  "raw.githubusercontent.com",
+  "assets.pokemon.com",
+  "pokeapi.co",
+  "cdn.discordapp.com",
+  "i.imgur.com",
+  "api.telegram.org",
+  "pokeempire-miniapp.vercel.app",
+]);
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function sanitizeMediaUrl(raw: string | null): string {
+  if (!raw) return "";
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:") return "";
+    if (!ALLOWED_MEDIA_HOSTS.has(parsed.hostname.toLowerCase())) return "";
+    return parsed.toString();
+  } catch {
+    return "";
+  }
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
-  const title = searchParams.get("title") || "PokéEmpire 🐾";
-  const site = searchParams.get("site") || "PokéEmpire";
-  const video = searchParams.get("video") || "";
-  const image = searchParams.get("image") || "";
-  const desc = searchParams.get("desc") || "Catch, Battle & Conquer the PokéEmpire!";
+  const title = escapeHtml(searchParams.get("title") || "PokéEmpire");
+  const site = escapeHtml(searchParams.get("site") || "PokéEmpire");
+  const desc = escapeHtml(
+    searchParams.get("desc") || "Catch, Battle & Conquer the PokéEmpire!"
+  );
+  const video = escapeHtml(sanitizeMediaUrl(searchParams.get("video")));
+  const image = escapeHtml(sanitizeMediaUrl(searchParams.get("image")));
 
   const videoMeta = video
     ? `
@@ -45,7 +80,7 @@ export async function GET(request: NextRequest) {
 <body style="background:#0b0f19;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
   <div style="text-align:center;padding:20px;">
     <h2>${title}</h2>
-    <p style="color:#888;">PokéEmpire Video & Artwork Preview</p>
+    <p style="color:#888;">PokéEmpire Video &amp; Artwork Preview</p>
   </div>
 </body>
 </html>`;
@@ -54,6 +89,9 @@ export async function GET(request: NextRequest) {
     status: 200,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
+      "Content-Security-Policy":
+        "default-src 'none'; style-src 'unsafe-inline'; img-src https:; media-src https:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      "X-Content-Type-Options": "nosniff",
       "Cache-Control": "public, max-age=86400, s-maxage=86400",
     },
   });

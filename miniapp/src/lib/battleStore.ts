@@ -1,5 +1,6 @@
 import { PoolClient } from "pg";
 import { isDatabaseConfigured, queryDb, withTransaction } from "./db";
+import { getNextLevelXp } from "./stats";
 import { PlayerSnapshot, PvpDuelSession } from "@/types";
 
 export type { PlayerSnapshot };
@@ -29,11 +30,11 @@ export function applyTrainerLevelUp(
 ): { level: number; xp: number; next_level_xp: number } {
   let level = Math.max(1, currentLevel);
   let xp = Math.max(0, currentXp) + Math.max(0, addedXp);
-  while (xp >= level * 100) {
-    xp -= level * 100;
+  while (xp >= getNextLevelXp(level) && level < 100) {
+    xp -= getNextLevelXp(level);
     level += 1;
   }
-  return { level, xp, next_level_xp: level * 100 };
+  return { level, xp, next_level_xp: getNextLevelXp(level) };
 }
 
 function shouldUseMemoryFallback(): boolean {
@@ -79,7 +80,7 @@ export async function readPlayerSnapshot(
     gems: Number(u.poke_gems || 0),
     level,
     xp: Number(u.trainer_xp || 0),
-    next_level_xp: level * 100,
+    next_level_xp: getNextLevelXp(level),
     pvp_wins: Number(u.battle_wins ?? 0),
     pvp_losses: Number(u.battle_losses ?? 0),
   };

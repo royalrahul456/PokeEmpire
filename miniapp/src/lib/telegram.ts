@@ -36,8 +36,10 @@ export interface TelegramWebAppInstance {
   };
 }
 
+const INIT_DATA_MAX_AGE_SECONDS = 24 * 60 * 60; // 24 hours
+
 export function getTelegramBotToken(): string {
-  const token = process.env.TELEGRAM_BOT_TOKEN || process.env.BOT_TOKEN;
+  const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) {
     throw new Error(
       "Missing TELEGRAM_BOT_TOKEN environment variable. Set TELEGRAM_BOT_TOKEN in .env.local or your deployment environment."
@@ -47,8 +49,8 @@ export function getTelegramBotToken(): string {
 }
 
 /**
- * Validates Telegram WebApp initData on the server side using HMAC-SHA256.
- * Adheres strictly to Telegram's official cryptographic authentication specification.
+ * Validates Telegram WebApp initData on the server side using HMAC-SHA256,
+ * constant-time hash comparison, and a 24-hour auth_date freshness check.
  */
 export function verifyTelegramInitData(
   initData: string,
@@ -61,7 +63,19 @@ export function verifyTelegramInitData(
   try {
     const params = new URLSearchParams(initData);
     const hash = params.get("hash");
-    if (!hash) {
+    if (!hash || !/^[0-9a-fA-F]{64}$/.test(hash)) {
+      return { isValid: false };
+    }
+
+    const authDateRaw = params.get("auth_date");
+    const authDate = authDateRaw ? Number(authDateRaw) : NaN;
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (
+      !Number.isFinite(authDate) ||
+      authDate <= 0 ||
+      nowSec - authDate > INIT_DATA_MAX_AGE_SECONDS ||
+      authDate > nowSec + 300
+    ) {
       return { isValid: false };
     }
 
@@ -79,21 +93,26 @@ export function verifyTelegramInitData(
       .update(botToken)
       .digest();
 
-    const calculatedHash = crypto
+    const calculatedHex = crypto
       .createHmac("sha256", secretKey)
       .update(dataCheckString)
       .digest("hex");
 
-    if (calculatedHash.toLowerCase() === hash.toLowerCase()) {
-      const userRaw = params.get("user");
-      let user: TelegramUserData | undefined;
-      if (userRaw) {
-        user = JSON.parse(userRaw) as TelegramUserData;
-      }
-      return { isValid: true, user };
+    const expectedBuf = Buffer.from(calculatedHex, "hex");
+    const receivedBuf = Buffer.from(hash.toLowerCase(), "hex");
+    if (
+      expectedBuf.length !== receivedBuf.length ||
+      !crypto.timingSafeEqual(expectedBuf, receivedBuf)
+    ) {
+      return { isValid: false };
     }
 
-    return { isValid: false };
+    const userRaw = params.get("user");
+    let user: TelegramUserData | undefined;
+    if (userRaw) {
+      user = JSON.parse(userRaw) as TelegramUserData;
+    }
+    return { isValid: true, user };
   } catch (err) {
     console.error("Error verifying Telegram initData:", err);
     return { isValid: false };
@@ -101,85 +120,60 @@ export function verifyTelegramInitData(
 }
 
 export type BattleAuthResult =
-  | { ok: true; userId: number; user?: TelegramUserData }
+  | { ok: true; userId: number; isMock: boolean }
   | { ok: false; status: number; error: string };
 
 /**
- * Authenticates a battle API request using the `x-telegram-init-data` header.
- * Allows mock fallback ONLY when NODE_ENV !== "production".
+ * Legacy alias kept for battle tests/callers — enforces initData in production,
+ * and allows x-mock-user-id only when NODE_ENV !== "production".
  */
 export function authenticateBattleRequest(req: Request): BattleAuthResult {
-  const initData = req.headers.get("x-telegram-init-data") || "";
+  const initData = req.headers.get("x-telegram-init-data");
   if (initData) {
-    let token: string;
     try {
-      token = getTelegramBotToken();
-    } catch (err) {
-      return {
-        ok: false,
-        status: 500,
-        error: err instanceof Error ? err.message : "Bot token not configured",
-      };
+      const botToken = getTelegramBotToken();
+      const verified = verifyTelegramInitData(initData, botToken);
+      if (verified.isValid && verified.user?.id) {
+        return { ok: true, userId: Number(verified.user.id), isMock: false };
+      }
+      return { ok: false, status: 401, error: "Invalid Telegram initData" };
+    } catch {
+      return { ok: false, status: 500, error: "Server auth configuration missing" };
     }
-
-    const res = verifyTelegramInitData(initData, token);
-    if (res.isValid && res.user?.id) {
-      return { ok: true, userId: Number(res.user.id), user: res.user };
-    }
-    return { ok: false, status: 401, error: "Invalid Telegram initData" };
   }
 
   if (process.env.NODE_ENV !== "production") {
     const mockHeader = req.headers.get("x-mock-user-id");
-    const parsed = mockHeader ? Number(mockHeader) : 6593485710;
-    const userId = Number.isFinite(parsed) && parsed > 0 ? parsed : 6593485710;
-    return { ok: true, userId };
+    const parsed = mockHeader ? Number(mockHeader) : NaN;
+    if (Number.isInteger(parsed) && parsed > 0) {
+      return { ok: true, userId: parsed, isMock: true };
+    }
   }
 
-  return {
-    ok: false,
-    status: 401,
-    error: "Unauthorized: x-telegram-init-data header required",
-  };
+  return { ok: false, status: 401, error: "Telegram initData required" };
 }
 
-/**
- * Client-side helper for Telegram WebApp SDK.
- */
 export function getTelegramWebApp(): TelegramWebAppInstance | null {
   if (typeof window !== "undefined") {
-    const win = window as unknown as {
+    const w = window as unknown as {
       Telegram?: { WebApp?: TelegramWebAppInstance };
     };
-    if (win.Telegram?.WebApp) {
-      return win.Telegram.WebApp;
+    if (w.Telegram?.WebApp) {
+      return w.Telegram.WebApp;
     }
   }
   return null;
 }
 
-export function getTelegramInitDataHeader(): Record<string, string> {
-  const tg = getTelegramWebApp();
-  const headers: Record<string, string> = {};
-  if (tg?.initData) {
-    headers["x-telegram-init-data"] = tg.initData;
-  }
-  return headers;
-}
-
 export function triggerTelegramHaptic(
-  type: "light" | "medium" | "heavy" | "rigid" | "soft" | "error" | "success" | "warning"
-): void {
+  type: "success" | "error" | "warning" | "light" | "medium" | "heavy"
+) {
   const tg = getTelegramWebApp();
   if (tg?.HapticFeedback) {
-    try {
-      if (type === "error" || type === "success" || type === "warning") {
-        tg.HapticFeedback.notificationOccurred(type);
-      } else {
-        tg.HapticFeedback.impactOccurred(type);
-      }
-    } catch {
-      // Haptics not supported on device
+    if (type === "success" || type === "error" || type === "warning") {
+      tg.HapticFeedback.notificationOccurred(type);
+    } else {
+      tg.HapticFeedback.impactOccurred(type);
     }
   }
 }

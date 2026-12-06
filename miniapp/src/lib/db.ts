@@ -3,7 +3,7 @@ import { Pool, PoolClient, QueryResultRow } from "pg";
 let pool: Pool | null = null;
 
 function getDatabaseUrl(): string {
-  const rawDbUrl = process.env.DATABASE_URL || process.env.SUPABASE_DB_URL;
+  const rawDbUrl = process.env.DATABASE_URL;
   if (!rawDbUrl) {
     throw new Error(
       "Missing DATABASE_URL environment variable. Set DATABASE_URL in .env.local or your deployment environment."
@@ -15,7 +15,7 @@ function getDatabaseUrl(): string {
 }
 
 export function isDatabaseConfigured(): boolean {
-  return Boolean(process.env.DATABASE_URL || process.env.SUPABASE_DB_URL);
+  return Boolean(process.env.DATABASE_URL);
 }
 
 export function getDbPool(): Pool {
@@ -26,7 +26,7 @@ export function getDbPool(): Pool {
       ssl: {
         rejectUnauthorized: false,
       },
-      max: 10,
+      max: 3,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 15000,
       keepAlive: true,
@@ -46,19 +46,13 @@ export async function queryDb<T extends QueryResultRow = Record<string, unknown>
   text: string,
   params?: unknown[]
 ): Promise<T[]> {
-  try {
-    const p = getDbPool();
-    const res = await p.query<T>(text, params);
-    return res.rows;
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.warn("Database query failed:", message);
-    throw error;
-  }
+  const p = getDbPool();
+  const res = await p.query<T>(text, params);
+  return res.rows;
 }
 
 /**
- * Execute a callback inside a PostgreSQL transaction (BEGIN / COMMIT / ROLLBACK).
+ * Execute a callback inside a PostgreSQL transaction (BEGIN / COMMIT / ROLLBACK) on a single client.
  */
 export async function withTransaction<T>(
   fn: (client: PoolClient) => Promise<T>

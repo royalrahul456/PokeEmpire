@@ -12,6 +12,20 @@ import {
   Crown
 } from "lucide-react";
 import { triggerTelegramHaptic } from "@/lib/telegram";
+import { apiFetch } from "@/lib/api";
+import { displayName, initial } from "@/lib/text";
+
+const AVATAR_GRADIENTS = [
+  "from-violet-600 to-indigo-600",
+  "from-amber-500 to-orange-600",
+  "from-emerald-500 to-teal-600",
+  "from-rose-500 to-pink-600",
+  "from-sky-500 to-blue-600",
+];
+
+function avatarGradient(id: number): string {
+  return AVATAR_GRADIENTS[Math.abs(id) % AVATAR_GRADIENTS.length];
+}
 
 interface LeaderboardTabProps {
   player: PlayerProfile | null;
@@ -22,25 +36,37 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({ player }) => {
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchLeaderboard(activeCategory);
-  }, [activeCategory]);
+  const [serverError, setServerError] = useState(false);
 
   const fetchLeaderboard = async (cat: string) => {
     setLoading(true);
+    setServerError(false);
     try {
-      const res = await fetch(`/api/leaderboard?type=${cat}`);
+      const res = await apiFetch(`/api/leaderboard?type=${cat}`);
+      if (!res.ok) {
+        setServerError(true);
+        setEntries([]);
+        return;
+      }
       const data = await res.json();
       if (data.entries) {
         setEntries(data.entries);
       }
     } catch (e) {
       console.warn("Error fetching leaderboard:", e);
+      setServerError(true);
+      setEntries([]);
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void fetchLeaderboard(activeCategory);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [activeCategory]);
 
   const handleCategorySwitch = (cat: "coins" | "catches" | "streak" | "guilds") => {
     triggerTelegramHaptic("light");
@@ -117,17 +143,21 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({ player }) => {
             {/* Rank 2 (Silver) */}
             <div className="flex-1 flex flex-col items-center">
               <div className="relative mb-2">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-slate-400 to-slate-200 p-0.5 shadow-lg shadow-slate-400/25 overflow-hidden border-t border-white/60">
-                  <img
-                    src={top2?.avatar_url || "/profile-avatar.png"}
-                    alt="Silver"
-                    className="w-full h-full object-cover"
-                  />
+                <div className={`w-12 h-12 rounded-2xl bg-gradient-to-tr ${avatarGradient(top2?.id ?? 2)} p-0.5 shadow-lg shadow-slate-400/25 overflow-hidden border-t border-white/60 flex items-center justify-center text-white font-black text-base`}>
+                  {top2?.avatar_url ? (
+                    <img
+                      src={top2.avatar_url}
+                      alt="Silver"
+                      className="w-full h-full object-cover rounded-[14px]"
+                    />
+                  ) : (
+                    <span>{initial(displayName(top2?.nickname, top2?.username))}</span>
+                  )}
                 </div>
                 <span className="absolute -top-2 -right-1 text-base filter drop-shadow">🥈</span>
               </div>
               <span className="font-black text-xs text-slate-900 dark:text-white truncate max-w-[80px]">
-                {top2?.nickname || top2?.username}
+                {displayName(top2?.nickname, top2?.username)}
               </span>
               <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
                 {top2?.score?.toLocaleString()} {top2?.sub_label}
@@ -141,17 +171,21 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({ player }) => {
             <div className="flex-1 flex flex-col items-center -mt-4">
               <div className="relative mb-2">
                 <Crown className="w-5 h-5 text-amber-400 absolute -top-5 left-1/2 -translate-x-1/2 animate-bounce" />
-                <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-500 via-yellow-400 to-amber-200 p-0.5 shadow-xl shadow-amber-500/35 overflow-hidden border-t border-white/80">
-                  <img
-                    src={top1?.avatar_url || "/profile-avatar.png"}
-                    alt="Gold"
-                    className="w-full h-full object-cover"
-                  />
+                <div className={`w-16 h-16 rounded-2xl bg-gradient-to-tr ${avatarGradient(top1?.id ?? 1)} p-0.5 shadow-xl shadow-amber-500/35 overflow-hidden border-t border-white/80 flex items-center justify-center text-white font-black text-xl`}>
+                  {top1?.avatar_url ? (
+                    <img
+                      src={top1.avatar_url}
+                      alt="Gold"
+                      className="w-full h-full object-cover rounded-[14px]"
+                    />
+                  ) : (
+                    <span>{initial(displayName(top1?.nickname, top1?.username))}</span>
+                  )}
                 </div>
                 <span className="absolute -top-2 -right-1 text-lg filter drop-shadow">🥇</span>
               </div>
               <span className="font-black text-xs text-slate-900 dark:text-white truncate max-w-[90px]">
-                {top1?.nickname || top1?.username}
+                {displayName(top1?.nickname, top1?.username)}
               </span>
               <span className="text-[10px] font-mono font-bold text-amber-500">
                 {top1?.score?.toLocaleString()} {top1?.sub_label}
@@ -164,17 +198,21 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({ player }) => {
             {/* Rank 3 (Bronze) */}
             <div className="flex-1 flex flex-col items-center">
               <div className="relative mb-2">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-700 to-amber-500 p-0.5 shadow-lg shadow-amber-700/25 overflow-hidden border-t border-white/50">
-                  <img
-                    src={top3?.avatar_url || "/profile-avatar.png"}
-                    alt="Bronze"
-                    className="w-full h-full object-cover"
-                  />
+                <div className={`w-12 h-12 rounded-2xl bg-gradient-to-tr ${avatarGradient(top3?.id ?? 3)} p-0.5 shadow-lg shadow-amber-700/25 overflow-hidden border-t border-white/50 flex items-center justify-center text-white font-black text-base`}>
+                  {top3?.avatar_url ? (
+                    <img
+                      src={top3.avatar_url}
+                      alt="Bronze"
+                      className="w-full h-full object-cover rounded-[14px]"
+                    />
+                  ) : (
+                    <span>{initial(displayName(top3?.nickname, top3?.username))}</span>
+                  )}
                 </div>
                 <span className="absolute -top-2 -right-1 text-base filter drop-shadow">🥉</span>
               </div>
               <span className="font-black text-xs text-slate-900 dark:text-white truncate max-w-[80px]">
-                {top3?.nickname || top3?.username}
+                {displayName(top3?.nickname, top3?.username)}
               </span>
               <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
                 {top3?.score?.toLocaleString()} {top3?.sub_label}
@@ -205,6 +243,18 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({ player }) => {
           <div className="py-8 text-center text-xs text-slate-400 font-bold">
             Loading bot rankings...
           </div>
+        ) : serverError ? (
+          <div className="py-8 text-center space-y-2">
+            <p className="text-xs text-slate-400 font-bold">
+              Can&apos;t reach the server. Retry
+            </p>
+            <button
+              onClick={() => void fetchLeaderboard(activeCategory)}
+              className="px-3.5 py-1.5 rounded-xl text-xs font-black bg-violet-600 text-white active:scale-95 transition"
+            >
+              Retry
+            </button>
+          </div>
         ) : filteredEntries.length === 0 ? (
           <div className="py-8 text-center text-xs text-slate-400 font-bold">
             No trainers found.
@@ -212,6 +262,7 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({ player }) => {
         ) : (
           filteredEntries.map((entry) => {
             const isCurrentPlayer = entry.id === player?.id;
+            const entryName = displayName(entry.nickname, entry.username);
 
             return (
               <div
@@ -229,18 +280,22 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({ player }) => {
                     {entry.rank}
                   </span>
 
-                  <div className="w-10 h-10 rounded-xl bg-violet-500/10 overflow-hidden flex items-center justify-center shrink-0 border-t border-white/40">
-                    <img
-                      src={entry.avatar_url || "/profile-avatar.png"}
-                      alt={entry.nickname}
-                      className="w-full h-full object-cover"
-                    />
+                  <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${avatarGradient(entry.id)} overflow-hidden flex items-center justify-center shrink-0 border-t border-white/40 text-white font-black text-sm`}>
+                    {entry.avatar_url ? (
+                      <img
+                        src={entry.avatar_url}
+                        alt={entryName}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span>{initial(entryName)}</span>
+                    )}
                   </div>
 
                   <div>
                     <div className="flex items-center space-x-1.5">
                       <span className="font-black text-xs text-slate-900 dark:text-white">
-                        {entry.nickname}
+                        {entryName}
                       </span>
                       {isCurrentPlayer && (
                         <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded bg-violet-500 text-white shadow-sm">
@@ -249,7 +304,7 @@ export const LeaderboardTab: React.FC<LeaderboardTabProps> = ({ player }) => {
                       )}
                     </div>
                     <span className="text-[10px] text-slate-400 block font-mono">
-                      Lv.{entry.level} • @{entry.username}
+                      Lv.{entry.level}{entry.username ? ` • @${entry.username}` : ""}
                     </span>
                   </div>
                 </div>

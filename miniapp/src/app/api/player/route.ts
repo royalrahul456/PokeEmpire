@@ -1,25 +1,65 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireUser } from "@/lib/auth";
 import { queryDb } from "@/lib/db";
-import { PlayerProfile } from "@/types";
+import { getNextLevelXp } from "@/lib/stats";
+import { BotQuest, PlayerProfile } from "@/types";
+
+export const dynamic = "force-dynamic";
+
+const QUEST_META: Record<
+  string,
+  { name: string; description: string; reward_coins: number; reward_xp: number }
+> = {
+  daily_catch: {
+    name: "Catch 3 Wild Pokémon",
+    description: "Catch 3 wild Pokémon in group chats today.",
+    reward_coins: 500,
+    reward_xp: 200,
+  },
+  daily_chat: {
+    name: "Send 20 Group Messages",
+    description: "Be active in official group chats today.",
+    reward_coins: 300,
+    reward_xp: 100,
+  },
+  daily_game: {
+    name: "Play/Win 1 Game or PvP Duel",
+    description: "Complete a mini-game or PvP duel today.",
+    reward_coins: 750,
+    reward_xp: 300,
+  },
+  weekly_catch: {
+    name: "Catch 20 Wild Pokémon",
+    description: "Catch 20 wild Pokémon this week.",
+    reward_coins: 3000,
+    reward_xp: 1000,
+  },
+  weekly_auction: {
+    name: "Place 2 Auction Bids",
+    description: "Bid on 2 Pokémon auctions this week.",
+    reward_coins: 2000,
+    reward_xp: 500,
+  },
+};
 
 export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  const userId = searchParams.get("user_id") || "6593485710";
+  const auth = requireUser(req);
+  if (!auth.ok) return auth.response;
 
   try {
     const rows = await queryDb<{
-      id: number;
+      id: number | string;
       username: string | null;
       nickname: string | null;
-      avatar_url: string | null;
       coins: number;
-      poke_gems: number;
+      poke_gems: number | null;
       trainer_level: number;
       trainer_xp: number;
       current_streak: number;
       best_streak: number;
       last_daily_at: string | null;
-      pokemon_count: number;
+      last_spin_at: string | null;
+      pokemon_count: number | string;
       guild_id: number | null;
       guild_name: string | null;
       guild_tag: string | null;
@@ -28,16 +68,18 @@ export async function GET(req: NextRequest) {
       vip_tier: string | null;
       battle_wins: number | null;
       battle_losses: number | null;
-      pvp_wins?: number | null;
-      pvp_losses?: number | null;
     }>(
-      `SELECT u.*, g.id as guild_id, g.name as guild_name, g.tag as guild_tag, gm.role as guild_role,
+      `SELECT u.id, u.username, u.nickname, u.coins, u.poke_gems,
+              u.trainer_level, u.trainer_xp, u.current_streak, u.best_streak,
+              u.last_daily_at, u.last_spin_at, u.is_vip, u.vip_tier,
+              u.battle_wins, u.battle_losses,
+              g.id as guild_id, g.name as guild_name, g.tag as guild_tag, gm.role as guild_role,
               (SELECT COUNT(*) FROM user_pokemon WHERE user_id = u.id) as pokemon_count
        FROM users u
        LEFT JOIN guild_members gm ON gm.user_id = u.id
        LEFT JOIN guilds g ON g.id = gm.guild_id
        WHERE u.id = $1 LIMIT 1`,
-      [userId]
+      [auth.userId]
     );
 
     if (!rows || rows.length === 0) {
@@ -45,75 +87,92 @@ export async function GET(req: NextRequest) {
     }
 
     const u = rows[0];
+    const nowMs = Date.now();
+    const twentyFourHours = 24 * 60 * 60 * 1000;
 
-    const lastDaily = u.last_daily_at ? new Date(u.last_daily_at) : null;
-    let canClaim = true;
-    let nextClaimSeconds = 0;
-    if (lastDaily) {
-      const diffMs = Date.now() - lastDaily.getTime();
-      const twentyFourHours = 24 * 60 * 60 * 1000;
-      if (diffMs < twentyFourHours) {
-        canClaim = false;
-        nextClaimSeconds = Math.floor((twentyFourHours - diffMs) / 1000);
+    let canClaimDaily = true;
+    let nextDailySeconds = 0;
+    if (u.last_daily_at) {
+      const diffMs = nowMs - new Date(u.last_daily_at).getTime();
+      if (Number.isFinite(diffMs) && diffMs < twentyFourHours) {
+        canClaimDaily = false;
+        nextDailySeconds = Math.ceil((twentyFourHours - diffMs) / 1000);
       }
     }
 
+    let canClaimPokemon = true;
+    let nextClaimSeconds = 0;
+    if (u.last_spin_at) {
+      const diffMs = nowMs - new Date(u.last_spin_at).getTime();
+      if (Number.isFinite(diffMs) && diffMs < twentyFourHours) {
+        canClaimPokemon = false;
+        nextClaimSeconds = Math.ceil((twentyFourHours - diffMs) / 1000);
+      }
+    }
+
+    const questRows = await queryDb<{
+      quest_key: string;
+      progress: number;
+      target: number;
+      is_claimed: boolean;
+      period: string;
+    }>(
+      `SELECT quest_key, progress, target, is_claimed, period
+       FROM trainer_quests
+       WHERE user_id = $1
+       ORDER BY period ASC, id ASC`,
+      [auth.userId]
+    );
+
+    const quests: BotQuest[] = questRows.map((q) => {
+      const meta = QUEST_META[q.quest_key];
+      const progress = Number(q.progress || 0);
+      const target = Math.max(1, Number(q.target || 1));
+      return {
+        id: q.quest_key,
+        name: meta?.name || q.quest_key,
+        description: meta?.description || `Complete ${q.quest_key}`,
+        type: q.period === "weekly" ? "weekly" : "daily",
+        target_amount: target,
+        current_amount: progress,
+        completed: Boolean(q.is_claimed) || progress >= target,
+        reward_coins: meta?.reward_coins ?? 0,
+        reward_xp: meta?.reward_xp ?? 0,
+      };
+    });
+
+    const level = Number(u.trainer_level || 1);
     const player: PlayerProfile = {
       id: Number(u.id),
-      username: u.username || "TheDarkKratosX",
-      nickname: u.nickname || "Rahul",
-      avatar_url: u.avatar_url || "/profile-avatar.png",
+      username: u.username || "",
+      nickname: u.nickname || "",
+      avatar_url: auth.user?.photo_url || undefined,
       coins: Number(u.coins || 0),
       gems: Number(u.poke_gems || 0),
-      level: Number(u.trainer_level || 1),
+      level,
       xp: Number(u.trainer_xp || 0),
-      next_level_xp: (Number(u.trainer_level || 1)) * 100,
+      next_level_xp: getNextLevelXp(level),
       current_streak: Number(u.current_streak || 0),
       best_streak: Number(u.best_streak || 0),
-      can_claim_daily: canClaim,
-      next_daily_seconds: nextClaimSeconds,
-      can_claim_pokemon: true,
-      next_claim_seconds: 0,
+      can_claim_daily: canClaimDaily,
+      next_daily_seconds: nextDailySeconds,
+      can_claim_pokemon: canClaimPokemon,
+      next_claim_seconds: nextClaimSeconds,
       pokemon_count: Number(u.pokemon_count || 0),
-      guild_id: u.guild_id || null,
+      guild_id: u.guild_id ? Number(u.guild_id) : null,
       guild_name: u.guild_name || null,
       guild_tag: u.guild_tag || null,
       guild_role: u.guild_role || null,
       is_vip: Boolean(u.is_vip),
       vip_tier: u.vip_tier || null,
-      pvp_wins: Number(u.battle_wins ?? u.pvp_wins ?? 0),
-      pvp_losses: Number(u.battle_losses ?? u.pvp_losses ?? 0),
+      pvp_wins: Number(u.battle_wins ?? 0),
+      pvp_losses: Number(u.battle_losses ?? 0),
     };
 
-    return NextResponse.json({ player });
-  } catch (err: any) {
-    return NextResponse.json({
-      player: {
-        id: Number(userId),
-        username: "TheDarkKratosX",
-        nickname: "Rahul",
-        avatar_url: "/profile-avatar.png",
-        coins: 1500,
-        gems: 30,
-        level: 5,
-        xp: 220,
-        next_level_xp: 500,
-        current_streak: 3,
-        best_streak: 5,
-        can_claim_daily: true,
-        next_daily_seconds: 0,
-        can_claim_pokemon: true,
-        next_claim_seconds: 0,
-        pokemon_count: 6,
-        guild_id: null,
-        guild_name: null,
-        guild_tag: null,
-        guild_role: null,
-        is_vip: false,
-        vip_tier: null,
-        pvp_wins: 14,
-        pvp_losses: 3,
-      }
-    });
+    return NextResponse.json({ player, quests });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Database unavailable";
+    console.error("GET /api/player error:", msg);
+    return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
   }
 }

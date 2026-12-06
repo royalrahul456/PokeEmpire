@@ -1,19 +1,64 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireUser } from "@/lib/auth";
 import { queryDb } from "@/lib/db";
 
+export const dynamic = "force-dynamic";
+
+const ALLOWED_FLAGS = new Set([
+  "shield",
+  "strawhat",
+  "phoenix",
+  "jedi_blue",
+  "jedi_grey",
+  "samurai",
+  "dragon",
+  "crown",
+  "wolf",
+  "lightning",
+  "skull",
+  "star",
+  "🛡️",
+  "🏴‍☠️",
+  "🔥",
+  "💠",
+  "⚔️",
+  "👹",
+  "🐉",
+  "👑",
+  "🐺",
+  "⚡",
+  "💀",
+  "⭐",
+]);
+
 export async function POST(req: NextRequest) {
+  const auth = requireUser(req);
+  if (!auth.ok) return auth.response;
+
+  let body: { guildId?: number | string; guild_id?: number | string; flag?: string };
   try {
-    const body = await req.json();
-    const { userId, guildId, flag } = body;
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
 
-    const uId = Number(userId);
-    const gId = Number(guildId);
-    const flagVal = String(flag || "shield").trim();
+  const gId = Number(body.guildId ?? body.guild_id);
+  if (!Number.isInteger(gId) || gId <= 0) {
+    return NextResponse.json({ error: "Invalid guildId" }, { status: 400 });
+  }
 
-    // Verify user is leader of this guild
-    const checkRole = await queryDb(
+  const flagVal = String(body.flag || "").trim();
+  if (!ALLOWED_FLAGS.has(flagVal)) {
+    return NextResponse.json(
+      { error: "Invalid guild flag value." },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const checkRole = await queryDb<{ role: string }>(
       `SELECT role FROM guild_members WHERE user_id = $1 AND guild_id = $2 LIMIT 1`,
-      [uId, gId]
+      [auth.userId, gId]
     );
 
     if (!checkRole || checkRole.length === 0 || checkRole[0].role !== "leader") {
@@ -23,7 +68,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Update guild flag
     await queryDb(`UPDATE guilds SET flag = $1 WHERE id = $2`, [flagVal, gId]);
 
     return NextResponse.json({
@@ -31,7 +75,9 @@ export async function POST(req: NextRequest) {
       message: "Guild animated flag updated successfully!",
       flag: flagVal,
     });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to update guild flag" }, { status: 500 });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Database unavailable";
+    console.error("POST /api/guild/set-flag error:", msg);
+    return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
   }
 }

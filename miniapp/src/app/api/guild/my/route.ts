@@ -1,10 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireUser } from "@/lib/auth";
 import { queryDb } from "@/lib/db";
 import { GuildData, GuildMember } from "@/types";
 
+export const dynamic = "force-dynamic";
+
+function toIsoString(val: unknown): string {
+  if (!val) return "";
+  const d = val instanceof Date ? val : new Date(String(val));
+  return Number.isNaN(d.getTime()) ? "" : d.toISOString();
+}
+
 export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  const userId = searchParams.get("user_id") || "6593485710";
+  const auth = requireUser(req);
+  if (!auth.ok) return auth.response;
 
   try {
     const memberRows = await queryDb<{
@@ -15,7 +24,7 @@ export async function GET(req: NextRequest) {
       owner_id: number;
       treasury: number;
       level: number;
-      created_at: string;
+      created_at: string | Date;
       flag: string | null;
       flag_locked: boolean | null;
       owner_name: string | null;
@@ -26,7 +35,7 @@ export async function GET(req: NextRequest) {
        JOIN guilds g ON g.id = gm.guild_id
        LEFT JOIN users u ON u.id = g.owner_id
        WHERE gm.user_id = $1 LIMIT 1`,
-      [userId]
+      [auth.userId]
     );
 
     if (!memberRows || memberRows.length === 0) {
@@ -34,7 +43,14 @@ export async function GET(req: NextRequest) {
     }
 
     const g = memberRows[0];
-    const membersListRows = await queryDb(
+    const membersListRows = await queryDb<{
+      user_id: number | string;
+      role: string | null;
+      joined_at: string | Date;
+      username: string | null;
+      nickname: string | null;
+      level: number | null;
+    }>(
       `SELECT gm.user_id, gm.role, gm.joined_at, u.username, u.nickname, u.trainer_level as level
        FROM guild_members gm
        JOIN users u ON u.id = gm.user_id
@@ -43,13 +59,13 @@ export async function GET(req: NextRequest) {
       [g.guild_id]
     );
 
-    const members: GuildMember[] = membersListRows.map((m: any) => ({
+    const members: GuildMember[] = membersListRows.map((m) => ({
       user_id: Number(m.user_id),
-      username: m.username || `Trainer_${m.user_id}`,
-      nickname: m.nickname || "Trainer",
-      role: m.role || "member",
+      username: m.username || "",
+      nickname: m.nickname || "",
+      role: (m.role as GuildMember["role"]) || "member",
       level: Number(m.level || 1),
-      joined_at: new Date(m.joined_at).toLocaleDateString(),
+      joined_at: toIsoString(m.joined_at),
       is_online: true,
     }));
 
@@ -64,15 +80,16 @@ export async function GET(req: NextRequest) {
       members_count: members.length,
       max_members: 30,
       announcement: `Welcome to [${g.tag}] ${g.name}! Complete daily raids and donate to level up our treasury.`,
-      created_at: new Date(g.created_at).toLocaleDateString(),
+      created_at: toIsoString(g.created_at),
       flag: g.flag || "shield",
       flag_locked: Boolean(g.flag_locked),
       members,
     };
 
     return NextResponse.json({ in_guild: true, guild });
-  } catch (err: any) {
-    // Return sample guild for testing
-    return NextResponse.json({ in_guild: false, guild: null });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Database unavailable";
+    console.error("GET /api/guild/my error:", msg);
+    return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
   }
 }

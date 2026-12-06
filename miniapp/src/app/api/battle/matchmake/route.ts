@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { PoolClient } from "pg";
 import { requireUser } from "@/lib/auth";
 import { isDatabaseConfigured, queryDb } from "@/lib/db";
-import { createBattleWithEscrow } from "@/lib/battleStore";
+import { BattleStoreError, createBattleWithEscrow } from "@/lib/battleStore";
 import { ALLOWED_BETS, getPokemonMovesByTypes } from "@/lib/battleEngine";
 import {
   buildPokemonItemFromRow,
@@ -174,44 +174,38 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const rows = await queryDb<DbPokemonRow>(
-      `SELECT up.id as up_id, up.pokemon_id, up.nickname, up.level, up.xp,
-              up.iv_hp, up.iv_atk, up.iv_def, up.iv_spd, up.is_shiny, up.is_amv,
-              p.name, p.rarity, p.generation, p.image_url
-       FROM user_pokemon up
-       JOIN pokemon p ON p.id = up.pokemon_id
-       WHERE up.id = ANY($1::bigint[]) AND up.user_id = $2`,
-      [teamIds, auth.userId]
-    );
-
-    if (rows.length < teamIds.length) {
-      return NextResponse.json(
-        { error: "You don't own one of those Pokemon" },
-        { status: 403 }
-      );
-    }
-
-    const rowMap = new Map<string, DbPokemonRow>();
-    for (const r of rows) {
-      rowMap.set(String(r.up_id), r);
-    }
-
-    const playerTeam: PokemonItem[] = [];
-    for (const id of teamIds) {
-      const row = rowMap.get(id);
-      if (!row) {
-        return NextResponse.json(
-          { error: "You don't own one of those Pokemon" },
-          { status: 403 }
-        );
-      }
-      playerTeam.push(buildPokemonItemFromRow(row));
-    }
-
-    const avgLevel =
-      playerTeam.reduce((sum, m) => sum + (m.level || 15), 0) / playerTeam.length;
-
     const result = await createBattleWithEscrow(auth.userId, bet, async (client) => {
+      const teamSql = `SELECT up.id as up_id, up.pokemon_id, up.nickname, up.level, up.xp,
+                up.iv_hp, up.iv_atk, up.iv_def, up.iv_spd, up.is_shiny, up.is_amv,
+                p.name, p.rarity, p.generation, p.image_url
+         FROM user_pokemon up
+         JOIN pokemon p ON p.id = up.pokemon_id
+         WHERE up.id = ANY($1::bigint[]) AND up.user_id = $2`;
+      const rows = client
+        ? (await client.query<DbPokemonRow>(teamSql, [teamIds, auth.userId])).rows
+        : await queryDb<DbPokemonRow>(teamSql, [teamIds, auth.userId]);
+
+      if (rows.length < teamIds.length) {
+        throw new BattleStoreError(403, "You don't own one of those Pokemon");
+      }
+
+      const rowMap = new Map<string, DbPokemonRow>();
+      for (const r of rows) {
+        rowMap.set(String(r.up_id), r);
+      }
+
+      const playerTeam: PokemonItem[] = [];
+      for (const id of teamIds) {
+        const row = rowMap.get(id);
+        if (!row) {
+          throw new BattleStoreError(403, "You don't own one of those Pokemon");
+        }
+        playerTeam.push(buildPokemonItemFromRow(row));
+      }
+
+      const avgLevel =
+        playerTeam.reduce((sum, m) => sum + (m.level || 15), 0) / playerTeam.length;
+
       const ghost = await loadGhostOpponent(client, auth.userId, avgLevel);
       const battleId = `battle_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 

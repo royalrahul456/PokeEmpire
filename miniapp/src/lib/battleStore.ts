@@ -28,6 +28,13 @@ const DEV_BATTLE_STORE = new Map<string, DevMemoryRecord>();
 const DEV_USER_BALANCES = new Map<number, PlayerSnapshot>();
 const DEV_DAILY_WINS = new Map<string, number>();
 const DEV_USER_LOCKS = new Map<number, Promise<void>>();
+const INFLIGHT_MATCHMAKE = new Map<
+  number,
+  Promise<
+    | { ok: true; battle: PvpDuelSession; resumed: boolean; player: PlayerSnapshot | null }
+    | { ok: false; status: number; error: string }
+  >
+>();
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
 
 async function withDevUserLock<T>(userId: number, fn: () => Promise<T>): Promise<T> {
@@ -205,6 +212,14 @@ export async function getActiveBattleForUser(
   });
 }
 
+export class BattleStoreError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 const RETRYABLE_PG_CODES = new Set(["40001", "40P01", "55P03"]);
 
 function sleep(ms: number): Promise<void> {
@@ -254,95 +269,125 @@ export async function createBattleWithEscrow(
     });
   }
 
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      return await withTransaction(async (client) => {
-        // Serialize concurrent matchmake requests for the same user
-        const userLock = await client.query<{ id: number }>(
-          `SELECT id FROM users WHERE id = $1 FOR UPDATE`,
-          [userId]
-        );
-        if (userLock.rows.length === 0) {
-          return { ok: false as const, status: 404, error: "User not found" };
-        }
-
-        await expireStaleBattlesInTx(client, userId);
-
-        const existingRes = await client.query<{ state: PvpDuelSession }>(
-          `SELECT state FROM miniapp_pvp_battles
-           WHERE user_id = $1
-             AND status IN ('IN_PROGRESS', 'AWAITING_SWITCH')
-           ORDER BY updated_at DESC
-           LIMIT 1
-           FOR UPDATE`,
-          [userId]
-        );
-
-        if (existingRes.rows.length > 0) {
-          const player = await readPlayerSnapshot(userId, client);
-          return {
-            ok: true as const,
-            battle: existingRes.rows[0].state,
-            resumed: true,
-            player,
-          };
-        }
-
-        if (bet > 0) {
-          const escrowRes = await client.query<{ coins: number }>(
-            `UPDATE users
-             SET coins = coins - $1
-             WHERE id = $2 AND coins >= $1
-             RETURNING coins`,
-            [bet, userId]
-          );
-          if (escrowRes.rows.length === 0) {
-            return { ok: false as const, status: 400, error: "Not enough coins" };
-          }
-          await recordTransaction(
-            client,
-            userId,
-            -bet,
-            "PVP_BET",
-            `Ghost Duel Wager (${bet.toLocaleString()} coins)`
-          );
-        }
-
-        const session = await buildSession(null);
-        await client.query(
-          `INSERT INTO miniapp_pvp_battles (battle_id, user_id, state, status, settled, turn)
-           VALUES ($1, $2, $3::jsonb, $4, FALSE, $5)`,
-          [session.battle_id, userId, JSON.stringify(session), session.status, session.turn]
-        );
-
-        const player = await readPlayerSnapshot(userId, client);
-        return { ok: true as const, battle: session, resumed: false, player };
-      });
-    } catch (err: unknown) {
-      const pgCode = (err as { code?: string } | null)?.code;
-      if (pgCode === "23505") {
-        // Unique violation on uq_miniapp_active_battle: transaction aborted and rolled back escrow.
-        // Read and return the active battle cleanly with 200.
-        const [active, player] = await Promise.all([
-          getActiveBattleForUser(userId),
-          readPlayerSnapshot(userId).catch(() => null),
-        ]);
-        if (active) {
-          return { ok: true, battle: active, resumed: true, player };
-        }
-      }
-      if (pgCode && RETRYABLE_PG_CODES.has(pgCode) && attempt < 2) {
-        await sleep(25 + Math.floor(Math.random() * 60));
-        continue;
-      }
-      if (pgCode && RETRYABLE_PG_CODES.has(pgCode)) {
-        return { ok: false, status: 503, error: "Server busy, please retry" };
-      }
-      throw err;
+  // Coalesce concurrent matchmake calls for the same user on this instance:
+  // the first call creates (or resumes) the battle; concurrent callers receive
+  // resumed: true with the same battle & player snapshot without exhausting the pool.
+  const inflight = INFLIGHT_MATCHMAKE.get(userId);
+  if (inflight) {
+    const res = await inflight;
+    if (res.ok) {
+      return { ...res, resumed: true };
     }
+    return res;
   }
 
-  return { ok: false, status: 503, error: "Server busy, please retry" };
+  const work = (async (): Promise<
+    | { ok: true; battle: PvpDuelSession; resumed: boolean; player: PlayerSnapshot | null }
+    | { ok: false; status: number; error: string }
+  > => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await withTransaction(async (client) => {
+          // Serialize concurrent matchmake requests across instances for the same user
+          const userLock = await client.query<{ id: number }>(
+            `SELECT id FROM users WHERE id = $1 FOR UPDATE`,
+            [userId]
+          );
+          if (userLock.rows.length === 0) {
+            return { ok: false as const, status: 404, error: "User not found" };
+          }
+
+          await expireStaleBattlesInTx(client, userId);
+
+          const existingRes = await client.query<{ state: PvpDuelSession }>(
+            `SELECT state FROM miniapp_pvp_battles
+             WHERE user_id = $1
+               AND status IN ('IN_PROGRESS', 'AWAITING_SWITCH')
+             ORDER BY updated_at DESC
+             LIMIT 1
+             FOR UPDATE`,
+            [userId]
+          );
+
+          if (existingRes.rows.length > 0) {
+            const player = await readPlayerSnapshot(userId, client);
+            return {
+              ok: true as const,
+              battle: existingRes.rows[0].state,
+              resumed: true,
+              player,
+            };
+          }
+
+          if (bet > 0) {
+            const escrowRes = await client.query<{ coins: number }>(
+              `UPDATE users
+               SET coins = coins - $1
+               WHERE id = $2 AND coins >= $1
+               RETURNING coins`,
+              [bet, userId]
+            );
+            if (escrowRes.rows.length === 0) {
+              return { ok: false as const, status: 400, error: "Not enough coins" };
+            }
+            await recordTransaction(
+              client,
+              userId,
+              -bet,
+              "PVP_BET",
+              `Ghost Duel Wager (${bet.toLocaleString()} coins)`
+            );
+          }
+
+          const session = await buildSession(client);
+          await client.query(
+            `INSERT INTO miniapp_pvp_battles (battle_id, user_id, state, status, settled, turn)
+             VALUES ($1, $2, $3::jsonb, $4, FALSE, $5)`,
+            [session.battle_id, userId, JSON.stringify(session), session.status, session.turn]
+          );
+
+          const player = await readPlayerSnapshot(userId, client);
+          return { ok: true as const, battle: session, resumed: false, player };
+        });
+      } catch (err: unknown) {
+        if (err instanceof BattleStoreError) {
+          return { ok: false, status: err.status, error: err.message };
+        }
+        const pgCode = (err as { code?: string } | null)?.code;
+        if (pgCode === "23505") {
+          const [active, player] = await Promise.all([
+            getActiveBattleForUser(userId),
+            readPlayerSnapshot(userId).catch(() => null),
+          ]);
+          if (active) {
+            return { ok: true, battle: active, resumed: true, player };
+          }
+          if (attempt < 2) {
+            await sleep(25 + Math.floor(Math.random() * 60));
+            continue;
+          }
+          return { ok: false, status: 503, error: "Server busy, please retry" };
+        }
+        if (pgCode && RETRYABLE_PG_CODES.has(pgCode) && attempt < 2) {
+          await sleep(25 + Math.floor(Math.random() * 60));
+          continue;
+        }
+        if (pgCode && RETRYABLE_PG_CODES.has(pgCode)) {
+          return { ok: false, status: 503, error: "Server busy, please retry" };
+        }
+        throw err;
+      }
+    }
+
+    return { ok: false, status: 503, error: "Server busy, please retry" };
+  })();
+
+  INFLIGHT_MATCHMAKE.set(userId, work);
+  try {
+    return await work;
+  } finally {
+    INFLIGHT_MATCHMAKE.delete(userId);
+  }
 }
 
 /**

@@ -70,6 +70,71 @@ const TYPE_COLORS: Record<string, string> = {
   Normal: "bg-slate-500/20 text-slate-400 border-slate-500/30",
 };
 
+const TYPE_BURST_COLORS: Record<string, string> = {
+  Fire: "bg-orange-500/75",
+  Water: "bg-blue-500/75",
+  Electric: "bg-yellow-400/80",
+  Grass: "bg-emerald-500/75",
+  Psychic: "bg-pink-500/75",
+  Ghost: "bg-purple-600/75",
+  Dark: "bg-purple-900/80",
+  Ice: "bg-cyan-400/75",
+  Fighting: "bg-red-600/75",
+  Poison: "bg-violet-500/75",
+  Ground: "bg-amber-600/75",
+  Rock: "bg-amber-700/75",
+  Flying: "bg-sky-400/75",
+  Bug: "bg-lime-500/75",
+  Steel: "bg-slate-400/75",
+  Dragon: "bg-indigo-600/75",
+  Fairy: "bg-rose-400/75",
+  Normal: "bg-white/80",
+};
+
+const EVENT_DURATIONS_MS: Record<string, number> = {
+  attack: 900,
+  miss: 700,
+  crit: 1100,
+  faint: 1000,
+  switch: 800,
+  effective: 700,
+  info: 600,
+};
+
+interface ActiveFxState {
+  attackerSide: "player" | "opponent" | null;
+  targetSide: "player" | "opponent" | null;
+  burstType: string | null;
+  hitShakeSide: "player" | "opponent" | null;
+  arenaCritShake: boolean;
+  critFlashSide: "player" | "opponent" | null;
+  floatingDamage: { side: "player" | "opponent"; amount: number; isCrit: boolean } | null;
+  missSide: "player" | "opponent" | null;
+  faintSide: "player" | "opponent" | null;
+  faintedEmptySide: "player" | "opponent" | null;
+  switchOutSide: "player" | "opponent" | null;
+  switchInSide: "player" | "opponent" | null;
+  effectiveBanner: { text: string; variant: "super" | "weak" | "immune" } | null;
+  moveCaption: string | null;
+}
+
+const EMPTY_FX: ActiveFxState = {
+  attackerSide: null,
+  targetSide: null,
+  burstType: null,
+  hitShakeSide: null,
+  arenaCritShake: false,
+  critFlashSide: null,
+  floatingDamage: null,
+  missSide: null,
+  faintSide: null,
+  faintedEmptySide: null,
+  switchOutSide: null,
+  switchInSide: null,
+  effectiveBanner: null,
+  moveCaption: null,
+};
+
 export const BattleTab: React.FC<BattleTabProps> = ({
   player,
   roster,
@@ -83,10 +148,29 @@ export const BattleTab: React.FC<BattleTabProps> = ({
 }) => {
   const [selectedBet, setSelectedBet] = useState<number>(500);
   const [showSwitchModal, setShowSwitchModal] = useState(false);
-  const [hitOpponent, setHitOpponent] = useState(false);
-  const [hitPlayer, setHitPlayer] = useState(false);
   const [isAnimating, setIsAnimating] = useState(false);
-  const [turnBanner, setTurnBanner] = useState<string | null>(null);
+  const [fx, setFx] = useState<ActiveFxState>(EMPTY_FX);
+  const [displayPlayerHp, setDisplayPlayerHp] = useState<number[]>([]);
+  const [displayOpponentHp, setDisplayOpponentHp] = useState<number[]>([]);
+  const [displayPlayerIdx, setDisplayPlayerIdx] = useState<number>(0);
+  const [displayOpponentIdx, setDisplayOpponentIdx] = useState<number>(0);
+  const [replaySeed, setReplaySeed] = useState<number>(0);
+
+  const prevSnapshotRef = useRef<{
+    battleId: string;
+    turn: number;
+    playerHp: number[];
+    opponentHp: number[];
+    playerIdx: number;
+    opponentIdx: number;
+  } | null>(null);
+  const lastTurnStartRef = useRef<{
+    playerHp: number[];
+    opponentHp: number[];
+    playerIdx: number;
+    opponentIdx: number;
+  } | null>(null);
+  const skipPlaybackRef = useRef<(() => void) | null>(null);
 
   // Turn Attack Countdown Timer (15 seconds per turn)
   const [turnTimeLeft, setTurnTimeLeft] = useState<number>(15);
@@ -210,48 +294,304 @@ export const BattleTab: React.FC<BattleTabProps> = ({
     }, 1000);
   };
 
-  // Animate and sequence server turn events (miss, crit, effectiveness, faint)
+  // Sequenced async event player for turn animations
   useEffect(() => {
-    const events = battle?.last_events;
-    if (!events || events.length === 0) return;
+    if (!battle) {
+      prevSnapshotRef.current = null;
+      lastTurnStartRef.current = null;
+      skipPlaybackRef.current = null;
+      const resetTimer = setTimeout(() => {
+        setIsAnimating(false);
+        setFx(EMPTY_FX);
+      }, 0);
+      return () => clearTimeout(resetTimer);
+    }
 
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    timers.push(setTimeout(() => setIsAnimating(true), 0));
+    const serverPlayerHp = battle.player_team.map((m) => Math.max(0, m.hp));
+    const serverOpponentHp = battle.opponent_team.map((m) => Math.max(0, m.hp));
+    const prev = prevSnapshotRef.current;
+    const isSameBattle = prev?.battleId === battle.battle_id;
+    const isNewTurn = isSameBattle && prev.turn !== battle.turn;
+    const isReplay = replaySeed > 0;
+    const events = battle.last_events ?? [];
 
-    events.forEach((ev, idx) => {
-      const t = setTimeout(() => {
-        setTurnBanner(ev.message);
-        if (ev.kind === "attack" || ev.kind === "crit") {
-          if (ev.actor === "player") {
-            setHitOpponent(true);
-            timers.push(setTimeout(() => setHitOpponent(false), 320));
-          } else if (ev.actor === "opponent") {
-            setHitPlayer(true);
-            timers.push(setTimeout(() => setHitPlayer(false), 320));
-          }
-        }
-      }, idx * 240);
-      timers.push(t);
-    });
-
-    const endTimer = setTimeout(() => {
+    const snapToServer = () => {
+      setDisplayPlayerHp(serverPlayerHp);
+      setDisplayOpponentHp(serverOpponentHp);
+      setDisplayPlayerIdx(battle.player_active_idx);
+      setDisplayOpponentIdx(battle.opponent_active_idx);
+      setFx(EMPTY_FX);
       setIsAnimating(false);
-      setTurnBanner(null);
-    }, events.length * 240 + 180);
-    timers.push(endTimer);
+      skipPlaybackRef.current = null;
+    };
+
+    const startState = isReplay && lastTurnStartRef.current
+      ? lastTurnStartRef.current
+      : isNewTurn && prev
+      ? {
+          playerHp: prev.playerHp,
+          opponentHp: prev.opponentHp,
+          playerIdx: prev.playerIdx,
+          opponentIdx: prev.opponentIdx,
+        }
+      : null;
+
+    prevSnapshotRef.current = {
+      battleId: battle.battle_id,
+      turn: battle.turn,
+      playerHp: serverPlayerHp,
+      opponentHp: serverOpponentHp,
+      playerIdx: battle.player_active_idx,
+      opponentIdx: battle.opponent_active_idx,
+    };
+
+    if (!startState || events.length === 0) {
+      const snapTimer = setTimeout(() => snapToServer(), 0);
+      return () => clearTimeout(snapTimer);
+    }
+
+    lastTurnStartRef.current = startState;
+
+    let cancelled = false;
+    let activeTimer: ReturnType<typeof setTimeout> | null = null;
+    let resolveActiveSleep: (() => void) | null = null;
+
+    const cancellableSleep = (ms: number) =>
+      new Promise<void>((resolve) => {
+        resolveActiveSleep = resolve;
+        activeTimer = setTimeout(() => {
+          resolveActiveSleep = null;
+          activeTimer = null;
+          resolve();
+        }, ms);
+      });
+
+    skipPlaybackRef.current = () => {
+      cancelled = true;
+      if (activeTimer) {
+        clearTimeout(activeTimer);
+        activeTimer = null;
+      }
+      if (resolveActiveSleep) {
+        resolveActiveSleep();
+        resolveActiveSleep = null;
+      }
+      snapToServer();
+    };
+
+    const runQueue = async () => {
+      let curPlayerHp = [...startState.playerHp];
+      let curOpponentHp = [...startState.opponentHp];
+      let curPlayerIdx = startState.playerIdx;
+      let curOpponentIdx = startState.opponentIdx;
+
+      setDisplayPlayerHp(curPlayerHp);
+      setDisplayOpponentHp(curOpponentHp);
+      setDisplayPlayerIdx(curPlayerIdx);
+      setDisplayOpponentIdx(curOpponentIdx);
+      setIsAnimating(true);
+
+      for (let i = 0; i < events.length; i++) {
+        if (cancelled) return;
+        const ev = events[i];
+        const duration = EVENT_DURATIONS_MS[ev.kind] ?? 700;
+
+        if (ev.kind === "attack") {
+          const attackerSide = ev.actor === "player" ? "player" : "opponent";
+          const targetSide = ev.target ?? (attackerSide === "player" ? "opponent" : "player");
+          const attackerMon =
+            attackerSide === "player"
+              ? battle.player_team[ev.attacker_idx ?? curPlayerIdx]
+              : battle.opponent_team[ev.attacker_idx ?? curOpponentIdx];
+          const caption = ev.move_name
+            ? `${attackerMon?.name || "Pokémon"} used ${ev.move_name}!`
+            : ev.message;
+
+          if (ev.hp_after !== undefined && ev.target_idx !== undefined) {
+            if (targetSide === "opponent") {
+              curOpponentHp = curOpponentHp.map((hp, idx) =>
+                idx === ev.target_idx ? Math.max(0, ev.hp_after!) : hp
+              );
+              setDisplayOpponentHp(curOpponentHp);
+            } else {
+              curPlayerHp = curPlayerHp.map((hp, idx) =>
+                idx === ev.target_idx ? Math.max(0, ev.hp_after!) : hp
+              );
+              setDisplayPlayerHp(curPlayerHp);
+            }
+          }
+
+          triggerTelegramHaptic("light");
+          setFx({
+            ...EMPTY_FX,
+            attackerSide,
+            targetSide,
+            burstType: ev.move_type || "Normal",
+            hitShakeSide: targetSide,
+            floatingDamage:
+              ev.damage !== undefined
+                ? { side: targetSide, amount: ev.damage, isCrit: false }
+                : null,
+            moveCaption: caption,
+          });
+        } else if (ev.kind === "crit") {
+          const targetSide = ev.target ?? (ev.actor === "player" ? "opponent" : "player");
+          triggerTelegramHaptic("heavy");
+          setFx({
+            ...EMPTY_FX,
+            arenaCritShake: true,
+            critFlashSide: targetSide,
+            floatingDamage:
+              ev.damage !== undefined
+                ? { side: targetSide, amount: ev.damage, isCrit: true }
+                : null,
+            moveCaption: "🎯 A critical hit!",
+          });
+        } else if (ev.kind === "effective") {
+          const eff = ev.effectiveness ?? 1;
+          const variant = eff === 0 ? "immune" : eff >= 2 ? "super" : "weak";
+          const text =
+            eff === 0 ? "No effect" : eff >= 2 ? "Super effective!" : "Not very effective...";
+          setFx({
+            ...EMPTY_FX,
+            effectiveBanner: { text, variant },
+            moveCaption: ev.move_name ? `${ev.move_name}: ${text}` : text,
+          });
+        } else if (ev.kind === "miss") {
+          const targetSide = ev.target ?? (ev.actor === "player" ? "opponent" : "player");
+          const attackerSide = ev.actor === "player" ? "player" : "opponent";
+          const attackerMon =
+            attackerSide === "player"
+              ? battle.player_team[ev.attacker_idx ?? curPlayerIdx]
+              : battle.opponent_team[ev.attacker_idx ?? curOpponentIdx];
+          setFx({
+            ...EMPTY_FX,
+            missSide: targetSide,
+            moveCaption: ev.move_name
+              ? `${attackerMon?.name || "Pokémon"} used ${ev.move_name}!`
+              : ev.message,
+          });
+        } else if (ev.kind === "faint") {
+          const targetSide = ev.target ?? (ev.actor === "player" ? "opponent" : "player");
+          setFx({
+            ...EMPTY_FX,
+            faintSide: targetSide,
+            moveCaption: ev.message,
+          });
+          await cancellableSleep(duration);
+          if (cancelled) return;
+          setFx({
+            ...EMPTY_FX,
+            faintedEmptySide: targetSide,
+            moveCaption: ev.message,
+          });
+          await cancellableSleep(150);
+          continue;
+        } else if (ev.kind === "switch") {
+          const side = ev.actor === "opponent" ? "opponent" : "player";
+          const incoming = ev.incoming_idx ?? ev.target_idx ?? 0;
+          setFx({
+            ...EMPTY_FX,
+            switchOutSide: side,
+            moveCaption: ev.message,
+          });
+          await cancellableSleep(320);
+          if (cancelled) return;
+          if (side === "player") {
+            curPlayerIdx = incoming;
+            setDisplayPlayerIdx(incoming);
+          } else {
+            curOpponentIdx = incoming;
+            setDisplayOpponentIdx(incoming);
+          }
+          setFx({
+            ...EMPTY_FX,
+            switchInSide: side,
+            moveCaption: ev.message,
+          });
+          await cancellableSleep(Math.max(200, duration - 320));
+          if (cancelled) return;
+          await cancellableSleep(150);
+          continue;
+        } else {
+          setFx({
+            ...EMPTY_FX,
+            moveCaption: ev.message,
+          });
+        }
+
+        await cancellableSleep(duration);
+        if (cancelled) return;
+        if (i < events.length - 1) {
+          await cancellableSleep(150);
+          if (cancelled) return;
+        }
+      }
+
+      if (!cancelled) {
+        if (battle.status === "VICTORY") triggerTelegramHaptic("success");
+        else if (battle.status === "DEFEAT") triggerTelegramHaptic("error");
+        snapToServer();
+      }
+    };
+
+    void runQueue();
 
     return () => {
-      timers.forEach((t) => clearTimeout(t));
+      cancelled = true;
+      if (activeTimer) clearTimeout(activeTimer);
+      if (resolveActiveSleep) resolveActiveSleep();
+      skipPlaybackRef.current = null;
     };
-  }, [battle?.turn, battle?.status, battle?.last_events]);
+  }, [battle, replaySeed]);
 
   // ==============================================================
   // VIEW A: ACTIVE TURN-BASED COMBAT ARENA
   // ==============================================================
   if (battle) {
-    const activePlayerMon = battle.player_team[battle.player_active_idx];
-    const activeOpponentMon = battle.opponent_team[battle.opponent_active_idx];
+    const shownPlayerIdx = displayPlayerIdx < battle.player_team.length ? displayPlayerIdx : battle.player_active_idx;
+    const shownOpponentIdx = displayOpponentIdx < battle.opponent_team.length ? displayOpponentIdx : battle.opponent_active_idx;
+    const activePlayerMon = battle.player_team[shownPlayerIdx];
+    const activeOpponentMon = battle.opponent_team[shownOpponentIdx];
+    const shownPlayerHp = displayPlayerHp[shownPlayerIdx] ?? activePlayerMon.hp;
+    const shownOpponentHp = displayOpponentHp[shownOpponentIdx] ?? activeOpponentMon.hp;
     const timerPercent = (turnTimeLeft / 15) * 100;
+
+    const oppSpriteAnim =
+      fx.faintedEmptySide === "opponent"
+        ? "opacity-0"
+        : fx.faintSide === "opponent"
+        ? "battle-faint-sink"
+        : fx.switchOutSide === "opponent"
+        ? "battle-switch-out"
+        : fx.switchInSide === "opponent"
+        ? "battle-slide-in-right"
+        : fx.attackerSide === "opponent"
+        ? "battle-lunge-opponent"
+        : fx.hitShakeSide === "opponent"
+        ? "battle-hit-shake"
+        : fx.missSide === "opponent"
+        ? "battle-miss-dodge"
+        : "";
+
+    const playerSpriteAnim =
+      fx.faintedEmptySide === "player"
+        ? "opacity-0"
+        : fx.faintSide === "player"
+        ? "battle-faint-sink"
+        : fx.switchOutSide === "player"
+        ? "battle-switch-out"
+        : fx.switchInSide === "player"
+        ? "battle-switch-in"
+        : fx.attackerSide === "player"
+        ? "battle-lunge-player"
+        : fx.hitShakeSide === "player"
+        ? "battle-hit-shake"
+        : fx.missSide === "player"
+        ? "battle-miss-dodge"
+        : "";
+
+    const burstClass = fx.burstType ? TYPE_BURST_COLORS[fx.burstType] || TYPE_BURST_COLORS.Normal : TYPE_BURST_COLORS.Normal;
 
     return (
       <div className="space-y-3 pb-24 animate-fade-in">
@@ -316,8 +656,46 @@ export const BattleTab: React.FC<BattleTabProps> = ({
           </div>
         )}
 
-        {/* BATTLE STADIUM ARENA */}
-        <div className="relative rounded-2xl p-4 overflow-hidden bg-white dark:bg-[#141721] border border-slate-200 dark:border-white/[0.08] shadow-sm min-h-[300px] flex flex-col justify-between">
+        {/* MOVE CAPTION ABOVE ARENA */}
+        {fx.moveCaption && (
+          <div className="glass-pill px-3 py-1.5 rounded-xl border text-[11px] font-bold text-slate-900 dark:text-white text-center animate-fade-in">
+            {fx.moveCaption}
+          </div>
+        )}
+
+        {/* BATTLE STADIUM ARENA (tap to skip playback) */}
+        <div
+          onClick={() => {
+            if (isAnimating && skipPlaybackRef.current) {
+              skipPlaybackRef.current();
+            }
+          }}
+          className={`relative rounded-2xl p-4 overflow-hidden bg-white dark:bg-[#141721] border border-slate-200 dark:border-white/[0.08] shadow-sm min-h-[300px] flex flex-col justify-between ${
+            fx.arenaCritShake ? "battle-arena-crit-shake" : ""
+          } ${isAnimating ? "cursor-pointer" : ""}`}
+        >
+          {/* Defeat grey desaturate overlay */}
+          {!isAnimating && battle.status === "DEFEAT" && (
+            <div className="pointer-events-none absolute inset-0 z-30 bg-slate-500/45 battle-defeat-desat" />
+          )}
+
+          {/* Effectiveness / Immune banner */}
+          {fx.effectiveBanner && (
+            <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 z-30 flex justify-center">
+              <span
+                className={`px-3 py-1 rounded-full text-xs font-extrabold tracking-wide shadow-md ${
+                  fx.effectiveBanner.variant === "super"
+                    ? "bg-orange-500 text-white"
+                    : fx.effectiveBanner.variant === "immune"
+                    ? "bg-slate-700 text-white border border-white/40"
+                    : "bg-slate-500 text-white"
+                }`}
+              >
+                {fx.effectiveBanner.variant === "immune" ? "🛡️ No effect" : fx.effectiveBanner.text}
+              </span>
+            </div>
+          )}
+
           {/* 1. OPPONENT HUD & SPRITE */}
           <div className="flex items-start justify-between relative z-10">
             <div className="bg-slate-50 dark:bg-[#1a1e2b] border border-slate-200 dark:border-white/[0.08] px-3 py-2 rounded-xl max-w-[58%] w-full shadow-sm">
@@ -332,42 +710,106 @@ export const BattleTab: React.FC<BattleTabProps> = ({
               <div className="mt-1 space-y-1">
                 <div className="flex justify-between text-[9px] font-mono font-semibold text-slate-400">
                   <span>HP</span>
-                  <span>{Math.max(0, activeOpponentMon.hp)}/{activeOpponentMon.max_hp}</span>
+                  <span>{Math.max(0, shownOpponentHp)}/{activeOpponentMon.max_hp}</span>
                 </div>
                 <div className="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
                   <div
-                    className={`h-full transition-all duration-300 ${
-                      activeOpponentMon.hp / activeOpponentMon.max_hp > 0.5
+                    className={`h-full transition-all duration-[600ms] ease-out ${
+                      shownOpponentHp / activeOpponentMon.max_hp > 0.5
                         ? "bg-emerald-500"
-                        : activeOpponentMon.hp / activeOpponentMon.max_hp > 0.2
+                        : shownOpponentHp / activeOpponentMon.max_hp > 0.2
                         ? "bg-amber-500"
                         : "bg-red-500"
                     }`}
                     style={{
-                      width: `${Math.max(0, (activeOpponentMon.hp / activeOpponentMon.max_hp) * 100)}%`,
+                      width: `${Math.max(0, (shownOpponentHp / activeOpponentMon.max_hp) * 100)}%`,
                     }}
                   />
                 </div>
               </div>
             </div>
 
-            <div className={`w-28 h-28 shrink-0 flex items-center justify-center transition-transform ${hitOpponent ? "animate-pulse scale-90 translate-x-1" : ""}`}>
+            <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
+              {fx.missSide === "opponent" && (
+                <img
+                  src={activeOpponentMon.image_url}
+                  alt=""
+                  className="pointer-events-none absolute inset-0 w-full h-full object-contain battle-miss-ghost"
+                />
+              )}
               <img
                 src={activeOpponentMon.image_url}
                 alt={activeOpponentMon.name}
-                className="w-full h-full object-contain filter drop-shadow-md"
+                className={`w-full h-full object-contain filter drop-shadow-md ${oppSpriteAnim}`}
               />
+              {fx.targetSide === "opponent" && fx.burstType && (
+                <div className={`pointer-events-none absolute w-16 h-16 rounded-full ${burstClass} battle-burst-pop`} />
+              )}
+              {fx.switchOutSide === "opponent" && (
+                <div className="pointer-events-none absolute w-8 h-8 rounded-full bg-red-500/80 border-2 border-white battle-burst-pop" />
+              )}
+              {fx.critFlashSide === "opponent" && (
+                <span className="pointer-events-none absolute -top-3 text-xs font-black text-amber-400 tracking-wider battle-dmg-float">
+                  CRITICAL!
+                </span>
+              )}
+              {fx.floatingDamage?.side === "opponent" && (
+                <span
+                  className={`pointer-events-none absolute -top-1 font-mono font-black battle-dmg-float ${
+                    fx.floatingDamage.isCrit ? "text-xl text-amber-400" : "text-base text-red-500"
+                  }`}
+                >
+                  -{fx.floatingDamage.amount}
+                </span>
+              )}
+              {fx.missSide === "opponent" && (
+                <span className="pointer-events-none absolute -top-1 font-mono font-black text-sm text-slate-400 battle-dmg-float">
+                  MISS
+                </span>
+              )}
             </div>
           </div>
 
           {/* 2. PLAYER HUD & SPRITE */}
           <div className="flex items-end justify-between relative z-10 mt-4">
-            <div className={`w-32 h-32 shrink-0 flex items-center justify-center transition-transform ${hitPlayer ? "animate-pulse scale-90 -translate-x-1" : ""}`}>
+            <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
+              {fx.missSide === "player" && (
+                <img
+                  src={activePlayerMon.image_url}
+                  alt=""
+                  className="pointer-events-none absolute inset-0 w-full h-full object-contain battle-miss-ghost"
+                />
+              )}
               <img
                 src={activePlayerMon.image_url}
                 alt={activePlayerMon.name}
-                className="w-full h-full object-contain filter drop-shadow-md"
+                className={`w-full h-full object-contain filter drop-shadow-md ${playerSpriteAnim}`}
               />
+              {fx.targetSide === "player" && fx.burstType && (
+                <div className={`pointer-events-none absolute w-16 h-16 rounded-full ${burstClass} battle-burst-pop`} />
+              )}
+              {fx.switchOutSide === "player" && (
+                <div className="pointer-events-none absolute w-8 h-8 rounded-full bg-red-500/80 border-2 border-white battle-burst-pop" />
+              )}
+              {fx.critFlashSide === "player" && (
+                <span className="pointer-events-none absolute -top-3 text-xs font-black text-amber-400 tracking-wider battle-dmg-float">
+                  CRITICAL!
+                </span>
+              )}
+              {fx.floatingDamage?.side === "player" && (
+                <span
+                  className={`pointer-events-none absolute -top-1 font-mono font-black battle-dmg-float ${
+                    fx.floatingDamage.isCrit ? "text-xl text-amber-400" : "text-base text-red-500"
+                  }`}
+                >
+                  -{fx.floatingDamage.amount}
+                </span>
+              )}
+              {fx.missSide === "player" && (
+                <span className="pointer-events-none absolute -top-1 font-mono font-black text-sm text-slate-400 battle-dmg-float">
+                  MISS
+                </span>
+              )}
             </div>
 
             <div className="bg-slate-50 dark:bg-[#1a1e2b] border border-slate-200 dark:border-white/[0.08] px-3 py-2 rounded-xl max-w-[58%] w-full shadow-sm">
@@ -382,19 +824,19 @@ export const BattleTab: React.FC<BattleTabProps> = ({
               <div className="mt-1 space-y-1">
                 <div className="flex justify-between text-[9px] font-mono font-semibold text-slate-400">
                   <span>HP</span>
-                  <span>{Math.max(0, activePlayerMon.hp)}/{activePlayerMon.max_hp}</span>
+                  <span>{Math.max(0, shownPlayerHp)}/{activePlayerMon.max_hp}</span>
                 </div>
                 <div className="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
                   <div
-                    className={`h-full transition-all duration-300 ${
-                      activePlayerMon.hp / activePlayerMon.max_hp > 0.5
+                    className={`h-full transition-all duration-[600ms] ease-out ${
+                      shownPlayerHp / activePlayerMon.max_hp > 0.5
                         ? "bg-emerald-500"
-                        : activePlayerMon.hp / activePlayerMon.max_hp > 0.2
+                        : shownPlayerHp / activePlayerMon.max_hp > 0.2
                         ? "bg-amber-500"
                         : "bg-red-500"
                     }`}
                     style={{
-                      width: `${Math.max(0, (activePlayerMon.hp / activePlayerMon.max_hp) * 100)}%`,
+                      width: `${Math.max(0, (shownPlayerHp / activePlayerMon.max_hp) * 100)}%`,
                     }}
                   />
                 </div>
@@ -404,12 +846,6 @@ export const BattleTab: React.FC<BattleTabProps> = ({
         </div>
 
         {/* COMBAT ACTIONS (4 MOVES) OR BATTLE RESULT */}
-        {turnBanner && (
-          <div className="px-3 py-1.5 rounded-xl bg-violet-500/15 border border-violet-500/30 text-[11px] font-bold text-slate-900 dark:text-white text-center animate-fade-in">
-            {turnBanner}
-          </div>
-        )}
-
         {battle.status === "IN_PROGRESS" || battle.status === "AWAITING_SWITCH" ? (
           <div className="space-y-2.5">
             <div className="grid grid-cols-2 gap-2">
@@ -454,11 +890,28 @@ export const BattleTab: React.FC<BattleTabProps> = ({
                 <ArrowRightLeft className="w-3.5 h-3.5" />
                 <span>Switch Pokémon</span>
               </button>
+              {process.env.NODE_ENV !== "production" && (battle.last_events?.length ?? 0) > 0 && (
+                <button
+                  onClick={() => setReplaySeed((s) => s + 1)}
+                  disabled={isActionLoading || isAnimating}
+                  className="px-3 py-2.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-[#1a1e2b] border border-slate-200 dark:border-white/[0.08] text-amber-500 disabled:opacity-50 active:scale-95 transition"
+                >
+                  Replay last turn
+                </button>
+              )}
             </div>
           </div>
         ) : (
           /* RESULT CARD */
-          <div className="bg-white dark:bg-[#141721] border border-slate-200 dark:border-white/[0.08] rounded-2xl p-6 text-center space-y-3 shadow-md animate-fade-in">
+          <div className="relative overflow-hidden bg-white dark:bg-[#141721] border border-slate-200 dark:border-white/[0.08] rounded-2xl p-6 text-center space-y-3 shadow-md animate-fade-in">
+            {battle.status === "VICTORY" && (
+              <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-around text-lg">
+                <span className="battle-confetti-pop">✨</span>
+                <span className="battle-confetti-pop">🎉</span>
+                <span className="battle-confetti-pop">⭐</span>
+                <span className="battle-confetti-pop">✨</span>
+              </div>
+            )}
             <div className="text-4xl">
               {battle.status === "VICTORY" ? "🏆" : "💥"}
             </div>
@@ -497,8 +950,8 @@ export const BattleTab: React.FC<BattleTabProps> = ({
           <div ref={logEndRef} />
         </div>
 
-        {/* SWITCH MODAL (auto-opens on AWAITING_SWITCH with no cancel button) */}
-        {(showSwitchModal || battle.status === "AWAITING_SWITCH") && (
+        {/* SWITCH MODAL (auto-opens on AWAITING_SWITCH after animation finishes, with no cancel button) */}
+        {(showSwitchModal || (!isAnimating && battle.status === "AWAITING_SWITCH")) && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
             <div className="bg-white dark:bg-[#141721] border border-slate-200 dark:border-white/[0.08] w-full max-w-sm rounded-2xl p-4 space-y-3 shadow-2xl">
               <div className="flex justify-between items-center pb-2 border-b border-slate-100 dark:border-white/10">

@@ -191,6 +191,35 @@ describe("battleEngine", () => {
     expect(after.rewards?.coins).toBe(0);
     expect(after.combat_log.some((line) => line.includes("Duel timed out"))).toBe(true);
   });
+
+  it("populates rich event fields: hp_before - hp_after === damage, faint hp_after === 0, switch incoming_idx", () => {
+    const session = makeSession({
+      player_team: [
+        makeMon({ id: 1, name: "Charizard", hp: 200, max_hp: 200, atk: 200, spd: 140, types: ["Fire"] }),
+        makeMon({ id: 2, name: "Mew", hp: 150, max_hp: 150, spd: 110, types: ["Psychic"] }),
+      ],
+      opponent_team: [
+        makeMon({ id: 10, name: "Bulbasaur", hp: 10, max_hp: 100, def: 20, spd: 50, types: ["Grass"] }),
+        makeMon({ id: 11, name: "Squirtle", hp: 120, max_hp: 120, def: 60, spd: 60, types: ["Water"] }),
+      ],
+    });
+
+    const afterHit = calculateTurn(session, { type: "attack", moveIndex: 0 }, () => 0.5);
+    const events = afterHit.last_events ?? [];
+    const hitEvent = events.find((e) => e.kind === "attack");
+    expect(hitEvent).toBeDefined();
+    expect(hitEvent!.hp_before! - hitEvent!.hp_after!).toBe(Math.min(hitEvent!.hp_before!, hitEvent!.damage!));
+    expect(hitEvent!.move_name).toBeDefined();
+    expect(hitEvent!.move_type).toBeDefined();
+
+    const faintEvent = events.find((e) => e.kind === "faint");
+    expect(faintEvent).toBeDefined();
+    expect(faintEvent!.hp_after).toBe(0);
+
+    const oppSwitchEvent = events.find((e) => e.kind === "switch");
+    expect(oppSwitchEvent).toBeDefined();
+    expect(oppSwitchEvent!.incoming_idx).toBe(1);
+  });
 });
 
 describe("escapeHtml notification safety", () => {

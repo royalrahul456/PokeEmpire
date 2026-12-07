@@ -25,6 +25,12 @@ export function getDbPool(): Pool {
     const ssl = caCert
       ? { ca: caCert, rejectUnauthorized: true }
       : { rejectUnauthorized: false };
+    try {
+      const parsed = new URL(cleanDbUrl);
+      console.info(`[DB] Pool initialized for host: ${parsed.hostname}`);
+    } catch {
+      console.info("[DB] Pool initialized");
+    }
     pool = new Pool({
       connectionString: cleanDbUrl,
       ssl,

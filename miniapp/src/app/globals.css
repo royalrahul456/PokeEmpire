@@ -408,3 +408,181 @@ textarea {
 .animate-fade-in {
   animation: fadeIn 0.2s ease-out;
 }
+
+/* ============================================================== */
+/* BATTLE ANIMATIONS (transform & opacity only, no blur)          */
+/* ============================================================== */
+
+@keyframes battleLungePlayer {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  38%  { transform: translate3d(28px, -22px, 0) scale(1.08); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes battleLungeOpponent {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  38%  { transform: translate3d(-28px, 22px, 0) scale(1.08); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes battleHitShake {
+  0%   { transform: translate3d(0, 0, 0); opacity: 1; }
+  20%  { transform: translate3d(-7px, 2px, 0); opacity: 0.45; }
+  40%  { transform: translate3d(7px, -2px, 0); opacity: 1; }
+  60%  { transform: translate3d(-5px, 1px, 0); opacity: 0.55; }
+  80%  { transform: translate3d(4px, 0, 0); opacity: 1; }
+  100% { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
+@keyframes battleArenaCritShake {
+  0%   { transform: translate3d(0, 0, 0); }
+  15%  { transform: translate3d(-6px, 4px, 0); }
+  30%  { transform: translate3d(6px, -4px, 0); }
+  45%  { transform: translate3d(-5px, -3px, 0); }
+  60%  { transform: translate3d(5px, 3px, 0); }
+  80%  { transform: translate3d(-2px, 1px, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes battleBurstPop {
+  0%   { transform: scale(0.35); opacity: 0.95; }
+  55%  { transform: scale(1.25); opacity: 0.9; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+
+@keyframes battleDmgFloat {
+  0%   { transform: translate3d(0, 8px, 0) scale(0.9); opacity: 0; }
+  20%  { transform: translate3d(0, -6px, 0) scale(1.08); opacity: 1; }
+  100% { transform: translate3d(0, -34px, 0) scale(1); opacity: 0; }
+}
+
+@keyframes battleMissDodge {
+  0%   { transform: translate3d(0, 0, 0); }
+  35%  { transform: translate3d(26px, -4px, 0); }
+  75%  { transform: translate3d(22px, -2px, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes battleMissGhost {
+  0%   { transform: translate3d(0, 0, 0); opacity: 0.55; }
+  100% { transform: translate3d(-18px, 0, 0); opacity: 0; }
+}
+
+@keyframes battleFaintSink {
+  0%   { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 1; }
+  40%  { transform: translate3d(0, 8px, 0) rotate(-10deg); opacity: 0.7; }
+  100% { transform: translate3d(0, 28px, 0) rotate(-18deg); opacity: 0; }
+}
+
+@keyframes battleSlideInRight {
+  0%   { transform: translate3d(48px, 0, 0) scale(0.92); opacity: 0; }
+  100% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+}
+
+@keyframes battleSwitchOut {
+  0%   { transform: scale(1); opacity: 1; }
+  100% { transform: scale(0.15); opacity: 0; }
+}
+
+@keyframes battleSwitchIn {
+  0%   { transform: scale(0.25); opacity: 0; }
+  70%  { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes battleConfettiPop {
+  0%   { transform: translate3d(0, 10px, 0) scale(0.6); opacity: 0; }
+  30%  { transform: translate3d(0, -14px, 0) scale(1.1); opacity: 1; }
+  100% { transform: translate3d(0, -30px, 0) scale(0.9); opacity: 0; }
+}
+
+@keyframes battleDefeatDesat {
+  0%   { opacity: 0.65; }
+  100% { opacity: 0; }
+}
+
+.battle-lunge-player {
+  will-change: transform;
+  animation: battleLungePlayer 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.battle-lunge-opponent {
+  will-change: transform;
+  animation: battleLungeOpponent 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.battle-hit-shake {
+  will-change: transform, opacity;
+  animation: battleHitShake 0.42s ease-out;
+}
+
+.battle-arena-crit-shake {
+  will-change: transform;
+  animation: battleArenaCritShake 0.48s ease-out;
+}
+
+.battle-burst-pop {
+  will-change: transform, opacity;
+  animation: battleBurstPop 0.5s ease-out forwards;
+}
+
+.battle-dmg-float {
+  will-change: transform, opacity;
+  animation: battleDmgFloat 0.85s ease-out forwards;
+}
+
+.battle-miss-dodge {
+  will-change: transform;
+  animation: battleMissDodge 0.55s ease-out;
+}
+
+.battle-miss-ghost {
+  will-change: transform, opacity;
+  animation: battleMissGhost 0.55s ease-out forwards;
+}
+
+.battle-faint-sink {
+  will-change: transform, opacity;
+  animation: battleFaintSink 0.75s ease-in forwards;
+}
+
+.battle-slide-in-right {
+  will-change: transform, opacity;
+  animation: battleSlideInRight 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.battle-switch-out {
+  will-change: transform, opacity;
+  animation: battleSwitchOut 0.32s ease-in forwards;
+}
+
+.battle-switch-in {
+  will-change: transform, opacity;
+  animation: battleSwitchIn 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.battle-confetti-pop {
+  will-change: transform, opacity;
+  animation: battleConfettiPop 1.2s ease-out infinite;
+}
+
+.battle-defeat-desat {
+  will-change: opacity;
+  animation: battleDefeatDesat 0.9s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .battle-lunge-player,
+  .battle-lunge-opponent,
+  .battle-hit-shake,
+  .battle-arena-crit-shake,
+  .battle-miss-dodge,
+  .battle-miss-ghost,
+  .battle-slide-in-right,
+  .battle-switch-out,
+  .battle-switch-in,
+  .battle-confetti-pop {
+    animation: none !important;
+    will-change: auto !important;
+  }
+}

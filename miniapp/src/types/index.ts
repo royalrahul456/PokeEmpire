@@ -120,6 +120,15 @@ export interface BattleTurnEvent {
   message: string;
   damage?: number;
   effectiveness?: number;
+  target?: "player" | "opponent";
+  target_idx?: number;
+  hp_before?: number;
+  hp_after?: number;
+  max_hp?: number;
+  move_name?: string;
+  move_type?: string;
+  attacker_idx?: number;
+  incoming_idx?: number;
 }
 
 export interface PvpDuelSession {

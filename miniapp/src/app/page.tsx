@@ -36,6 +36,7 @@ export default function PokeEmpireMiniApp() {
   const [battle, setBattle] = useState<PvpDuelSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [serverError, setServerError] = useState(false);
+  const [notRegistered, setNotRegistered] = useState(false);
   const [authBlock, setAuthBlock] = useState<AuthBlockReason | null>(null);
   const [isClaiming, setIsClaiming] = useState(false);
   const [isBattleActionLoading, setIsBattleActionLoading] = useState(false);
@@ -106,6 +107,7 @@ export default function PokeEmpireMiniApp() {
   const initApp = useCallback(async () => {
     setLoading(true);
     setServerError(false);
+    setNotRegistered(false);
     const tg = getTelegramWebApp();
 
     let initData = "";
@@ -135,6 +137,17 @@ export default function PokeEmpireMiniApp() {
       });
 
       if (!authRes.ok) {
+        if (authRes.status === 404) {
+          try {
+            const errData = (await authRes.json()) as { error?: string };
+            if (errData?.error === "not_registered") {
+              setNotRegistered(true);
+              return;
+            }
+          } catch {
+            // ignore
+          }
+        }
         setServerError(true);
         return;
       }
@@ -457,6 +470,46 @@ export default function PokeEmpireMiniApp() {
     setShowForfeitConfirm(false);
     await dispatchBattleAction({ action_type: "forfeit" }, "Could not forfeit duel");
   };
+
+  if (notRegistered) {
+    const botUsername = process.env.NEXT_PUBLIC_BOT_USERNAME || "PokeEmpireBot";
+    const botUrl = `https://t.me/${botUsername}`;
+    const handleOpenBot = () => {
+      const tg = getTelegramWebApp();
+      if (tg?.openTelegramLink) {
+        tg.openTelegramLink(botUrl);
+      } else if (typeof window !== "undefined") {
+        window.open(botUrl, "_blank", "noopener,noreferrer");
+      }
+    };
+    return (
+      <LiquidGlassScene className="w-full max-w-md min-h-screen flex flex-col items-center justify-center p-6 text-center bg-transparent">
+        <div className="liquid-glass rounded-3xl p-6 space-y-4 max-w-xs w-full">
+          <div className="text-4xl">⚡</div>
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            Start the bot first
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Open @{botUsername} and send /start, then come back.
+          </p>
+          <div className="flex flex-col space-y-2 pt-1">
+            <button
+              onClick={handleOpenBot}
+              className="btn-gold w-full py-2.5 rounded-xl text-xs font-bold"
+            >
+              Open @{botUsername}
+            </button>
+            <button
+              onClick={() => void initApp()}
+              className="glass-chip w-full py-2.5 rounded-xl text-xs font-bold border text-slate-700 dark:text-slate-200 active:scale-95 transition"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      </LiquidGlassScene>
+    );
+  }
 
   if (authBlock === "banned") {
     return (

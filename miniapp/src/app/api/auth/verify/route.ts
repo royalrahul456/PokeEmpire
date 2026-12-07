@@ -70,42 +70,32 @@ export async function POST(req: NextRequest) {
         };
       }
 
+      if (process.env.NODE_ENV === "production") {
+        return { dbUser: null, pokemonCount: 0, guildInfo: null };
+      }
+
+      // Dev-only mock user creation when NODE_ENV !== "production"
       const insertRes = await client.query(
         `INSERT INTO users (
            id, username, nickname, coins, poke_gems, has_shiny_charm,
            current_streak, best_streak, catches_today, trainer_level, trainer_xp, created_at
          )
-         VALUES ($1, $2, $3, 1000, 25, FALSE, 0, 0, 0, 1, 0, NOW())
+         VALUES ($1, $2, $3, 1000, 25, FALSE, 0, 0, 0, 1, 0, (NOW() AT TIME ZONE 'UTC'))
          ON CONFLICT (id) DO UPDATE SET username = COALESCE(EXCLUDED.username, users.username)
          RETURNING *`,
         [userId, username, nickname]
       );
 
-      const starterIds = [4, 7, 1];
-      for (const pid of starterIds) {
-        await client.query(
-          `INSERT INTO user_pokemon (
-             user_id, pokemon_id, nickname, is_shiny, is_amv, form_index,
-             level, xp, iv_hp, iv_atk, iv_def, iv_spd, caught_at
-           )
-           SELECT $1, $2, COALESCE((SELECT name FROM pokemon WHERE id = $2 LIMIT 1), 'Starter'),
-                  FALSE, FALSE, 0, 15, 50, 24, 26, 22, 28, NOW()
-           WHERE NOT EXISTS (SELECT 1 FROM user_pokemon WHERE user_id = $1 AND pokemon_id = $2)`,
-          [userId, pid]
-        );
-      }
-
-      const countRes = await client.query(
-        `SELECT COUNT(*)::int AS cnt FROM user_pokemon WHERE user_id = $1`,
-        [userId]
-      );
-
       return {
         dbUser: insertRes.rows[0],
-        pokemonCount: Number(countRes.rows[0]?.cnt || 0),
+        pokemonCount: 0,
         guildInfo: null,
       };
     });
+
+    if (!dbUser) {
+      return NextResponse.json({ error: "not_registered" }, { status: 404 });
+    }
 
     const lastDaily = dbUser.last_daily_at
       ? new Date(

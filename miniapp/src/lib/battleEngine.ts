@@ -249,54 +249,151 @@ function executeStrike(
   defender: PokemonItem,
   move: BotMove,
   actor: "player" | "opponent",
+  attackerIdx: number,
+  targetIdx: number,
   rng: () => number,
   events: BattleTurnEvent[],
   combatLog: string[]
 ): void {
+  const targetSide: "player" | "opponent" = actor === "player" ? "opponent" : "player";
+  const moveType = move.type || "Normal";
+  const hpBefore = Math.max(0, defender.hp);
+  const maxHp = defender.max_hp;
   const res = calculatePvpDamage(attacker, defender, move, rng);
 
   if (res.missed) {
     const msg = `💨 ${attacker.name}'s ${move.name} missed!`;
     combatLog.push(msg);
-    events.push({ actor, kind: "miss", message: msg });
+    events.push({
+      actor,
+      kind: "miss",
+      message: msg,
+      target: targetSide,
+      target_idx: targetIdx,
+      attacker_idx: attackerIdx,
+      hp_before: hpBefore,
+      hp_after: hpBefore,
+      max_hp: maxHp,
+      move_name: move.name,
+      move_type: moveType,
+    });
     return;
   }
 
   if (res.effectiveness === 0) {
     const msg = `🚫 It doesn't affect ${defender.name}...`;
     combatLog.push(msg);
-    events.push({ actor, kind: "effective", message: msg, effectiveness: 0 });
+    events.push({
+      actor,
+      kind: "effective",
+      message: msg,
+      effectiveness: 0,
+      target: targetSide,
+      target_idx: targetIdx,
+      attacker_idx: attackerIdx,
+      hp_before: hpBefore,
+      hp_after: hpBefore,
+      max_hp: maxHp,
+      move_name: move.name,
+      move_type: moveType,
+    });
     return;
   }
 
-  defender.hp = Math.max(0, defender.hp - res.damage);
+  const hpAfter = Math.max(0, hpBefore - res.damage);
+  defender.hp = hpAfter;
 
   const prefix = actor === "player" ? "⚔️ Your" : "💥 Rival";
   const attackMsg = `${prefix} ${attacker.name} used ${move.name} for ${res.damage} dmg!`;
   combatLog.push(attackMsg);
-  events.push({ actor, kind: "attack", message: attackMsg, damage: res.damage, effectiveness: res.effectiveness });
+  events.push({
+    actor,
+    kind: "attack",
+    message: attackMsg,
+    damage: res.damage,
+    effectiveness: res.effectiveness,
+    target: targetSide,
+    target_idx: targetIdx,
+    attacker_idx: attackerIdx,
+    hp_before: hpBefore,
+    hp_after: hpAfter,
+    max_hp: maxHp,
+    move_name: move.name,
+    move_type: moveType,
+  });
 
   if (res.isCrit) {
     const critMsg = "🎯 A critical hit!";
     combatLog.push(critMsg);
-    events.push({ actor, kind: "crit", message: critMsg });
+    events.push({
+      actor,
+      kind: "crit",
+      message: critMsg,
+      damage: res.damage,
+      target: targetSide,
+      target_idx: targetIdx,
+      attacker_idx: attackerIdx,
+      hp_before: hpAfter,
+      hp_after: hpAfter,
+      max_hp: maxHp,
+      move_name: move.name,
+      move_type: moveType,
+    });
   }
 
   if (res.effectiveness >= 2) {
     const effMsg = "🔥 It's super effective!";
     combatLog.push(effMsg);
-    events.push({ actor, kind: "effective", message: effMsg, effectiveness: res.effectiveness });
+    events.push({
+      actor,
+      kind: "effective",
+      message: effMsg,
+      effectiveness: res.effectiveness,
+      target: targetSide,
+      target_idx: targetIdx,
+      attacker_idx: attackerIdx,
+      hp_before: hpAfter,
+      hp_after: hpAfter,
+      max_hp: maxHp,
+      move_name: move.name,
+      move_type: moveType,
+    });
   } else if (res.effectiveness < 1) {
     const effMsg = "🛡️ It's not very effective...";
     combatLog.push(effMsg);
-    events.push({ actor, kind: "effective", message: effMsg, effectiveness: res.effectiveness });
+    events.push({
+      actor,
+      kind: "effective",
+      message: effMsg,
+      effectiveness: res.effectiveness,
+      target: targetSide,
+      target_idx: targetIdx,
+      attacker_idx: attackerIdx,
+      hp_before: hpAfter,
+      hp_after: hpAfter,
+      max_hp: maxHp,
+      move_name: move.name,
+      move_type: moveType,
+    });
   }
 
   if (defender.hp <= 0) {
     defender.fainted = true;
     const faintMsg = `💀 ${defender.name} fainted!`;
     combatLog.push(faintMsg);
-    events.push({ actor, kind: "faint", message: faintMsg });
+    events.push({
+      actor,
+      kind: "faint",
+      message: faintMsg,
+      target: targetSide,
+      target_idx: targetIdx,
+      attacker_idx: attackerIdx,
+      hp_before: hpAfter,
+      hp_after: 0,
+      max_hp: maxHp,
+      move_name: move.name,
+      move_type: moveType,
+    });
   }
 }
 
@@ -313,9 +410,20 @@ export function resolveFaints(
     const nextOppIdx = session.opponent_team.findIndex((m) => !m.fainted && m.hp > 0);
     if (nextOppIdx !== -1) {
       session.opponent_active_idx = nextOppIdx;
-      const msg = `🔄 ${session.opponent_name} sent out ${session.opponent_team[nextOppIdx].name}!`;
+      const incoming = session.opponent_team[nextOppIdx];
+      const msg = `🔄 ${session.opponent_name} sent out ${incoming.name}!`;
       session.combat_log.push(msg);
-      events.push({ actor: "opponent", kind: "switch", message: msg });
+      events.push({
+        actor: "opponent",
+        kind: "switch",
+        message: msg,
+        target: "opponent",
+        target_idx: nextOppIdx,
+        incoming_idx: nextOppIdx,
+        hp_before: incoming.hp,
+        hp_after: incoming.hp,
+        max_hp: incoming.max_hp,
+      });
     } else {
       session.status = "VICTORY";
       const payoutCoins = session.bet > 0 ? session.bet * 2 : FRIENDLY_DUEL_PAYOUT;
@@ -401,7 +509,17 @@ export function calculateTurn(
     next.status = "IN_PROGRESS";
     const msg = `🔄 Go! ${target.name}!`;
     next.combat_log.push(msg);
-    events.push({ actor: "player", kind: "switch", message: msg });
+    events.push({
+      actor: "player",
+      kind: "switch",
+      message: msg,
+      target: "player",
+      target_idx: action.switchIndex,
+      incoming_idx: action.switchIndex,
+      hp_before: target.hp,
+      hp_after: target.hp,
+      max_hp: target.max_hp,
+    });
     next.turn += 1;
     next.last_events = events;
     return next;
@@ -416,12 +534,32 @@ export function calculateTurn(
     next.player_active_idx = action.switchIndex;
     const switchMsg = `🔄 You switched to ${target.name}!`;
     next.combat_log.push(switchMsg);
-    events.push({ actor: "player", kind: "switch", message: switchMsg });
+    events.push({
+      actor: "player",
+      kind: "switch",
+      message: switchMsg,
+      target: "player",
+      target_idx: action.switchIndex,
+      incoming_idx: action.switchIndex,
+      hp_before: target.hp,
+      hp_after: target.hp,
+      max_hp: target.max_hp,
+    });
 
     const oppActive = next.opponent_team[next.opponent_active_idx];
     if (oppActive && !oppActive.fainted && oppActive.hp > 0) {
       const oppMove = chooseOpponentMove(oppActive, target, rng);
-      executeStrike(oppActive, target, oppMove, "opponent", rng, events, next.combat_log);
+      executeStrike(
+        oppActive,
+        target,
+        oppMove,
+        "opponent",
+        next.opponent_active_idx,
+        action.switchIndex,
+        rng,
+        events,
+        next.combat_log
+      );
     }
 
     resolveFaints(next, events);
@@ -463,14 +601,54 @@ export function calculateTurn(
   }
 
   if (playerFirst) {
-    executeStrike(playerActive, oppActive, playerMove, "player", rng, events, next.combat_log);
+    executeStrike(
+      playerActive,
+      oppActive,
+      playerMove,
+      "player",
+      next.player_active_idx,
+      next.opponent_active_idx,
+      rng,
+      events,
+      next.combat_log
+    );
     if (oppActive.hp > 0) {
-      executeStrike(oppActive, playerActive, oppMove, "opponent", rng, events, next.combat_log);
+      executeStrike(
+        oppActive,
+        playerActive,
+        oppMove,
+        "opponent",
+        next.opponent_active_idx,
+        next.player_active_idx,
+        rng,
+        events,
+        next.combat_log
+      );
     }
   } else {
-    executeStrike(oppActive, playerActive, oppMove, "opponent", rng, events, next.combat_log);
+    executeStrike(
+      oppActive,
+      playerActive,
+      oppMove,
+      "opponent",
+      next.opponent_active_idx,
+      next.player_active_idx,
+      rng,
+      events,
+      next.combat_log
+    );
     if (playerActive.hp > 0) {
-      executeStrike(playerActive, oppActive, playerMove, "player", rng, events, next.combat_log);
+      executeStrike(
+        playerActive,
+        oppActive,
+        playerMove,
+        "player",
+        next.player_active_idx,
+        next.opponent_active_idx,
+        rng,
+        events,
+        next.combat_log
+      );
     }
   }
 

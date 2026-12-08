@@ -10,6 +10,7 @@ import {
   PokemonItem,
   PvpDuelSession,
 } from "@/types";
+import { CoinIcon } from "@/components/Icons";
 import { Navigation } from "@/components/Navigation";
 import { HomeTab } from "@/components/HomeTab";
 import { BattleTab } from "@/components/BattleTab";
@@ -43,20 +44,20 @@ export default function PokeEmpireMiniApp() {
   const [showForfeitConfirm, setShowForfeitConfirm] = useState(false);
   const [toastMessage, setToastMessage] = useState<string>("");
   const [telegramPhoto, setTelegramPhoto] = useState<string | null>(null);
-  const [greeting, setGreeting] = useState<string>("Good Morning!");
+  const [greeting, setGreeting] = useState<string>("Good morning");
 
   // Dynamic Greeting based on time of day
   useEffect(() => {
     const updateGreeting = () => {
       const hour = new Date().getHours();
       if (hour >= 5 && hour < 12) {
-        setGreeting("Good Morning!");
+        setGreeting("Good morning");
       } else if (hour >= 12 && hour < 17) {
-        setGreeting("Good Afternoon!");
+        setGreeting("Good afternoon");
       } else if (hour >= 17 && hour < 22) {
-        setGreeting("Good Evening!");
+        setGreeting("Good evening");
       } else {
-        setGreeting("Good Night!");
+        setGreeting("Good night");
       }
     };
     updateGreeting();
@@ -115,8 +116,8 @@ export default function PokeEmpireMiniApp() {
       try {
         tg.expand();
         tg.ready();
-        tg.setHeaderColor(resolvedTheme === "dark" ? "#06030c" : "#f5f6ff");
-        tg.setBackgroundColor(resolvedTheme === "dark" ? "#06030c" : "#f5f6ff");
+        tg.setHeaderColor(resolvedTheme === "dark" ? "#0e2a47" : "#edf2f7");
+        tg.setBackgroundColor(resolvedTheme === "dark" ? "#0e2a47" : "#edf2f7");
         initData = tg.initData || "";
       } catch (e) {
         console.warn("Telegram SDK initialization note:", e);
@@ -565,7 +566,7 @@ export default function PokeEmpireMiniApp() {
         >
           {/* Circular Telegram Avatar with clean subtle border */}
           <div className="relative w-10 h-10 rounded-full shrink-0">
-            <div className="w-full h-full rounded-full overflow-hidden bg-gradient-to-br from-violet-600 to-indigo-600 border border-white/60 dark:border-white/20 shadow-md ring-2 ring-white/30 flex items-center justify-center text-white font-black text-sm">
+            <div className="w-full h-full rounded-full overflow-hidden bg-slate-600 border border-white/20 flex items-center justify-center text-white font-semibold text-sm">
               {telegramPhoto || player?.avatar_url ? (
                 <img
                   src={telegramPhoto || player?.avatar_url}
@@ -577,17 +578,17 @@ export default function PokeEmpireMiniApp() {
               )}
             </div>
             {/* Live Online Dot */}
-            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white/90 dark:border-[#1b1f33]" />
+            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-[var(--bg)]" />
           </div>
 
           <div className="leading-tight">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            <div className="text-xs text-slate-500 dark:text-slate-400">
               {greeting}
             </div>
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center space-x-1.5 mt-0.5">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center space-x-1.5 mt-0.5">
               <span>{displayName(player?.nickname, player?.username)}</span>
               {player?.is_vip && (
-                <span className="bg-amber-400 text-slate-950 font-black text-[8px] px-1 py-0.2 rounded shadow-sm">
+                <span className="bg-amber-400 text-slate-950 font-bold text-[9px] px-1 py-0.5 rounded">
                   VIP
                 </span>
               )}
@@ -603,10 +604,10 @@ export default function PokeEmpireMiniApp() {
               triggerTelegramHaptic("light");
               setActiveTab("home");
             }}
-            className="glass-chip px-3 py-1 rounded-full flex items-center space-x-1.5 text-xs font-bold font-mono cursor-pointer active:scale-95 transition-all border text-amber-700 dark:text-amber-300"
-            title="Trainer Coins"
+            className="coin-chip cursor-pointer active:scale-95 transition-transform"
+            title="Coins"
           >
-            <span>🪙</span>
+            <CoinIcon size={14} />
             <span>{(player?.coins ?? 0).toLocaleString()}</span>
           </div>
 
@@ -616,8 +617,8 @@ export default function PokeEmpireMiniApp() {
               triggerTelegramHaptic("light");
               setTheme(resolvedTheme === "dark" ? "light" : "dark");
             }}
-            className="glass-chip w-9 h-9 rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 border text-slate-700 dark:text-slate-200"
-            title="Switch Theme"
+            className="icon-btn active:scale-95 transition-transform"
+            title="Switch theme" aria-label="Switch theme"
           >
             <Palette className="w-4 h-4" />
           </button>
@@ -637,14 +638,14 @@ export default function PokeEmpireMiniApp() {
       <div className="flex-1 p-3.5 relative z-10">
         {serverError && !player && (
           <div className="liquid-glass rounded-2xl p-6 text-center space-y-3 my-6">
-            <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
-              Can&apos;t reach the server. Retry
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+              Couldn&apos;t load your account. Check your connection and try again.
             </p>
             <button
               onClick={() => void initApp()}
-              className="px-4 py-2 rounded-xl text-xs font-black bg-violet-600 text-white active:scale-95 transition"
+              className="btn-violet px-4 py-2 text-sm"
             >
-              Retry
+              Try again
             </button>
           </div>
         )}
@@ -697,14 +698,14 @@ export default function PokeEmpireMiniApp() {
               Forfeit this duel?
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-300">
-              Forfeit this duel? You will lose your wager.
+              You will lose your wager.
             </p>
             <div className="flex space-x-2">
               <button
                 onClick={() => setShowForfeitConfirm(false)}
                 className="flex-1 py-2.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-[#1a1e2b] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 active:scale-95 transition"
               >
-                Stay in Duel
+                Keep fighting
               </button>
               <button
                 onClick={() => void handleForfeit()}

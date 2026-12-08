@@ -52,7 +52,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       const tg = getTelegramWebApp();
       if (tg?.setHeaderColor) {
         try {
-          tg.setHeaderColor(active === "dark" ? "#06040c" : "#ffffff");
+          tg.setHeaderColor(active === "dark" ? "#0e2a47" : "#ffffff");
           tg.setBackgroundColor(active === "dark" ? "#05040a" : "#f8f9ff");
         } catch (e) {
           // ignore

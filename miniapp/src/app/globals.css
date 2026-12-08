@@ -4,141 +4,156 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .dark, .dark *));
 
 /* ============================================================== */
-/* GLASS DESIGN TOKENS                                            */
+/* DESIGN TOKENS: PokéEmpire "trainer licence" look                */
+/* One red for action, one gold for coins, one aqua for gems.      */
 /* ============================================================== */
+@theme inline {
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+
+  /* Radius hierarchy: tight and a little squared, like a printed card */
+  --radius-md: 0.375rem;
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.875rem;
+  --radius-3xl: 1.125rem;
+
+  /* Ink: a blue-grey ramp tuned to the deep-water background */
+  --color-slate-50: #f3f6fa;
+  --color-slate-100: #e7edf4;
+  --color-slate-200: #d3dde8;
+  --color-slate-300: #b3c2d3;
+  --color-slate-400: #8da2b8;
+  --color-slate-500: #6a8199;
+  --color-slate-600: #4f667e;
+  --color-slate-700: #3a4f66;
+  --color-slate-800: #263a51;
+  --color-slate-900: #172b42;
+  --color-slate-950: #0c1d30;
+
+  /* The old violet / purple / indigo / fuchsia accents become Ball Red */
+  --color-violet-50: #fff1ee;  --color-violet-100: #ffe0da; --color-violet-200: #ffc3b8;
+  --color-violet-300: #ff9c8a; --color-violet-400: #f77060; --color-violet-500: #e8412f;
+  --color-violet-600: #cf3322; --color-violet-700: #ab281b; --color-violet-800: #86221a;
+  --color-violet-900: #6b1f18; --color-violet-950: #3b0e0a;
+  --color-purple-50: #fff1ee;  --color-purple-100: #ffe0da; --color-purple-200: #ffc3b8;
+  --color-purple-300: #ff9c8a; --color-purple-400: #f77060; --color-purple-500: #e8412f;
+  --color-purple-600: #cf3322; --color-purple-700: #ab281b; --color-purple-800: #86221a;
+  --color-purple-900: #6b1f18; --color-purple-950: #3b0e0a;
+  --color-fuchsia-400: #f77060; --color-fuchsia-500: #e8412f; --color-fuchsia-600: #cf3322;
+  --color-pink-400: #f77060;    --color-pink-500: #e8412f;
+  --color-indigo-400: #4fa3d1;  --color-indigo-500: #2d86b8; --color-indigo-600: #226c98;
+
+  /* Gold is for coins and VIP only */
+  --color-amber-300: #f8d56b; --color-amber-400: #f4c13a; --color-amber-500: #e9a91c;
+  --color-amber-600: #c98a0b; --color-amber-700: #a56d08;
+  --color-yellow-400: #f4c13a; --color-yellow-500: #e9a91c;
+
+  /* Gems and info read as aqua */
+  --color-sky-400: #3cc9c4; --color-sky-500: #1fafb0; --color-sky-600: #148c93;
+
+  /* Danger is raspberry so it never gets confused with the red action colour */
+  --color-red-400: #e8577a; --color-red-500: #d6264f; --color-red-600: #b81c42;
+}
+
 @layer base {
   :root {
-    --bg-main: #eef0fb;
-
-    /* glass fills: top-left is brighter, like light catching the pane */
-    --glass-hi: rgba(255, 255, 255, 0.62);
-    --glass-lo: rgba(255, 255, 255, 0.28);
-    --glass-inner-hi: rgba(255, 255, 255, 0.50);
-    --glass-inner-lo: rgba(255, 255, 255, 0.22);
-    --glass-track: rgba(99, 102, 241, 0.14);
-    --glass-border: rgba(255, 255, 255, 0.70);
-    --glass-border-soft: rgba(255, 255, 255, 0.45);
-    --glass-edge-light: rgba(255, 255, 255, 0.95);
-    --glass-edge-shade: rgba(99, 102, 241, 0.10);
-    --glass-shadow: 0 10px 32px -8px rgba(79, 70, 229, 0.22), 0 2px 8px -2px rgba(15, 23, 42, 0.08);
-    --glass-blur: blur(22px) saturate(180%);
-    --glass-modal-hi: rgba(255, 255, 255, 0.86);
-    --glass-modal-lo: rgba(244, 245, 255, 0.78);
-
-    --text-primary: #0f172a;
-    --text-secondary: #475569;
-    --text-muted: #94a3b8;
+    --bg: #edf2f7;
+    --bg-raised: #f8fafc;
+    --panel: rgba(255, 255, 255, 0.72);
+    --panel-solid: #ffffff;
+    --panel-inner: rgba(16, 38, 61, 0.05);
+    --track: rgba(16, 38, 61, 0.13);
+    --hairline: rgba(16, 38, 61, 0.13);
+    --ink: #10263d;
+    --ink-soft: #3a4f66;
+    --ink-muted: #5b7189;
+    --red: #e8412f;
+    --gold: #f4c13a;
+    --aqua: #1fafb0;
   }
 
   [data-theme="dark"],
   .dark {
-    --bg-main: #070914;
-
-    --glass-hi: rgba(255, 255, 255, 0.115);
-    --glass-lo: rgba(255, 255, 255, 0.045);
-    --glass-inner-hi: rgba(255, 255, 255, 0.10);
-    --glass-inner-lo: rgba(255, 255, 255, 0.04);
-    --glass-track: rgba(255, 255, 255, 0.10);
-    --glass-border: rgba(255, 255, 255, 0.20);
-    --glass-border-soft: rgba(255, 255, 255, 0.11);
-    --glass-edge-light: rgba(255, 255, 255, 0.30);
-    --glass-edge-shade: rgba(0, 0, 0, 0.25);
-    --glass-shadow: 0 14px 38px -10px rgba(0, 0, 0, 0.65), 0 2px 8px -2px rgba(0, 0, 0, 0.4);
-    --glass-blur: blur(24px) saturate(160%);
-    --glass-modal-hi: rgba(24, 27, 48, 0.94);
-    --glass-modal-lo: rgba(14, 16, 30, 0.92);
-
-    --text-primary: #f8fafc;
-    --text-secondary: #a8b3c7;
-    --text-muted: #7b8aa3;
+    --bg: #0e2a47;
+    --bg-raised: #123556;
+    --panel: rgba(255, 255, 255, 0.065);
+    --panel-solid: #15385c;
+    --panel-inner: rgba(255, 255, 255, 0.06);
+    --track: rgba(255, 255, 255, 0.13);
+    --hairline: rgba(255, 255, 255, 0.12);
+    --ink: #eaf0f6;
+    --ink-soft: #b9c8d8;
+    --ink-muted: #8da2b8;
+    --red: #ee5240;
+    --gold: #f4c13a;
+    --aqua: #3cc9c4;
   }
 
   body {
-    background-color: var(--bg-main);
-    color: var(--text-primary);
+    background-color: var(--bg);
+    background-image: radial-gradient(120% 55% at 50% -8%, rgba(255, 255, 255, 0.07), transparent 62%);
+    background-attachment: fixed;
+    color: var(--ink);
     user-select: none;
     -webkit-tap-highlight-color: transparent;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
     overflow-x: hidden;
     min-height: 100vh;
     padding-bottom: env(safe-area-inset-bottom, 24px);
     transition: background-color 0.25s ease, color 0.25s ease;
   }
+
+  h1, h2, h3, h4, h5 {
+    font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0;
+  }
 }
 
 /* ============================================================== */
-/* AURORA BACKDROP  (glass needs colour behind it to refract)     */
+/* TYPE RULES: no shouty caps, no heavy 900 weights                */
 /* ============================================================== */
-body::before {
-  content: "";
-  position: fixed;
-  inset: -20%;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(38% 32% at 14% 12%, rgba(139, 92, 246, 0.55), transparent 70%),
-    radial-gradient(34% 30% at 88% 20%, rgba(56, 189, 248, 0.45), transparent 70%),
-    radial-gradient(40% 34% at 80% 82%, rgba(251, 191, 36, 0.38), transparent 70%),
-    radial-gradient(36% 32% at 10% 86%, rgba(244, 114, 182, 0.40), transparent 70%);
-  animation: auroraDrift 26s ease-in-out infinite alternate;
-}
+.uppercase { text-transform: none; }
+.tracking-wider, .tracking-widest, .tracking-wide { letter-spacing: 0; }
+.font-black, .font-extrabold { font-weight: 700; }
 
-.dark body::before,
-[data-theme="dark"] body::before {
-  background:
-    radial-gradient(38% 32% at 14% 12%, rgba(124, 58, 237, 0.60), transparent 70%),
-    radial-gradient(34% 30% at 88% 20%, rgba(14, 165, 233, 0.38), transparent 70%),
-    radial-gradient(40% 34% at 80% 82%, rgba(245, 158, 11, 0.26), transparent 70%),
-    radial-gradient(36% 32% at 10% 86%, rgba(219, 39, 119, 0.32), transparent 70%);
-}
-
-@keyframes auroraDrift {
-  from { transform: translate3d(-2%, -1%, 0) scale(1); }
-  to   { transform: translate3d(2%, 2%, 0) scale(1.06); }
-}
+/* Corner radii used as arbitrary values across the old tabs */
+.rounded-\[14px\] { border-radius: 10px; }
+.rounded-\[22px\] { border-radius: 14px; }
+.rounded-\[26px\] { border-radius: 14px; }
+.rounded-\[28px\] { border-radius: 14px; }
+.rounded-\[32px\] { border-radius: 16px; }
 
 /* ============================================================== */
-/* CORE GLASS SURFACES                                            */
+/* SURFACES: quiet frosted panels, one hairline, no glow           */
 /* ============================================================== */
+.liquid-glass, .glass-surface, .glass-card { position: relative; }
 
-.liquid-glass, .glass-surface, .glass-card, .liquid-glass-pill, .glass-pill, .glass-chip { position: relative; }
-
-/* 1. Primary pane: cards, list rows, panels */
 .liquid-glass,
 .glass-surface,
 .glass-card,
 .bg-white,
 .dark\:bg-\[\#141721\],
 .bg-\[\#141721\] {
-  background: linear-gradient(135deg, var(--glass-hi) 0%, var(--glass-lo) 100%);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-border);
-  box-shadow:
-    var(--glass-shadow),
-    inset 0 1px 0 var(--glass-edge-light),
-    inset 0 -1px 0 var(--glass-edge-shade);
-  transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+  background: var(--panel);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  backdrop-filter: blur(14px) saturate(130%);
+  border: 1px solid var(--hairline);
+  box-shadow: none;
 }
 
-/* 2. Accent pane: hero cards. Brighter, with a violet tint */
+/* Hero panels carry a single red rule on top, like the licence stripe */
 .liquid-glass-accent,
 .glass-accent {
   position: relative;
-  background:
-    linear-gradient(135deg, rgba(167, 139, 250, 0.22) 0%, transparent 55%),
-    linear-gradient(135deg, var(--glass-hi) 0%, var(--glass-lo) 100%);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-border);
-  box-shadow:
-    var(--glass-shadow),
-    0 0 0 1px rgba(139, 92, 246, 0.08),
-    inset 0 1px 0 var(--glass-edge-light),
-    inset 0 -1px 0 var(--glass-edge-shade);
+  background: var(--panel);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  backdrop-filter: blur(14px) saturate(130%);
+  border: 1px solid var(--hairline);
+  border-top: 2px solid var(--red);
+  box-shadow: none;
 }
 
-/* 3. Inner pane: pills, chips, inputs, nested rows */
+/* Inner panes: chips, inputs, nested rows */
 .liquid-glass-pill,
 .glass-pill,
 .glass-chip,
@@ -149,107 +164,193 @@ body::before {
 .dark\:bg-\[\#181c26\],
 .bg-\[\#181c26\],
 .bg-\[\#202534\] {
-  background: linear-gradient(135deg, var(--glass-inner-hi) 0%, var(--glass-inner-lo) 100%);
-  -webkit-backdrop-filter: blur(10px) saturate(150%);
-  backdrop-filter: blur(10px) saturate(150%);
-  border-color: var(--glass-border-soft);
-  box-shadow: inset 0 1px 0 var(--glass-edge-light);
+  position: relative;
+  background: var(--panel-inner);
+  border-color: var(--hairline);
+  box-shadow: none;
 }
 
-/* 4. Progress / HP bar tracks */
+/* Progress and HP tracks */
 .bg-slate-200,
 .bg-slate-200\/80,
 .dark\:bg-slate-800,
 .dark\:bg-slate-700,
 .dark\:bg-slate-900,
 .dark\:bg-slate-950\/80 {
-  background: var(--glass-track);
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.18);
+  background: var(--track);
+  box-shadow: none;
 }
 
-/* Specular sheen across big cards: one soft diagonal highlight */
-.glass-sheen::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: linear-gradient(115deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0) 38%);
-  opacity: 0.55;
-}
+.glass-sheen::before { display: none; }
 
-/* Border colours Tailwind sets on glass panes */
+.border-slate-100,
 .border-slate-200,
 .border-slate-300,
 .border-slate-300\/60,
 .dark\:border-white\/\[0\.08\],
 .dark\:border-white\/10 {
-  border-color: var(--glass-border-soft);
+  border-color: var(--hairline);
 }
 
-/* Dividers inside cards */
-.border-t.border-slate-100,
-.border-b.border-slate-100,
-.border-slate-100 {
-  border-color: var(--glass-border-soft);
-}
+/* Soften the generic shadow helpers used by old tabs */
+.shadow-xl, .shadow-2xl, .shadow-lg, .shadow-md { box-shadow: none; }
 
-/* Press feedback only on things you can tap */
-button.bg-white:active,
-button.bg-slate-100:active,
-[role="button"]:active {
-  transform: scale(0.98);
-}
+button:active, [role="button"]:active { transform: scale(0.985); }
 
 /* ============================================================== */
-/* STICKY HEADER                                                  */
+/* HEADER                                                          */
 /* ============================================================== */
 .glass-header {
-  background: linear-gradient(180deg, var(--glass-hi) 0%, var(--glass-lo) 100%);
-  -webkit-backdrop-filter: blur(26px) saturate(180%);
-  backdrop-filter: blur(26px) saturate(180%);
-  border-bottom: 1px solid var(--glass-border);
-  box-shadow: 0 8px 24px -12px rgba(79, 70, 229, 0.28), inset 0 -1px 0 var(--glass-edge-shade);
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.coin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--panel-inner);
+  border: 1px solid var(--hairline);
+  font-family: var(--font-display), sans-serif;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--panel-inner);
+  border: 1px solid var(--hairline);
+  color: var(--ink-soft);
 }
 
 /* ============================================================== */
-/* FLOATING DOCK                                                  */
+/* BOTTOM TAB BAR: attached to the edge, red marker on the active tab */
 /* ============================================================== */
-.liquid-glass-dock {
-  background: linear-gradient(135deg, var(--glass-hi) 0%, var(--glass-lo) 100%);
-  -webkit-backdrop-filter: blur(30px) saturate(200%);
-  backdrop-filter: blur(30px) saturate(200%);
-  border: 1px solid var(--glass-border);
-  box-shadow:
-    0 18px 40px -10px rgba(30, 27, 75, 0.45),
-    inset 0 1px 0 var(--glass-edge-light),
-    inset 0 -1px 0 var(--glass-edge-shade);
+.tab-bar {
+  background: color-mix(in srgb, var(--bg-raised) 92%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border-top: 1px solid var(--hairline);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-.dock-active-pill {
-  background: linear-gradient(180deg, rgba(251, 191, 36, 0.30), rgba(251, 191, 36, 0.12));
-  border: 1px solid rgba(251, 191, 36, 0.45);
-  box-shadow: 0 4px 14px -4px rgba(245, 158, 11, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+.tab-item {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 10px 0 9px;
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.tab-item[aria-current="page"] { color: var(--ink); font-weight: 600; }
+
+.tab-item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 22%;
+  right: 22%;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: var(--red);
 }
 
 /* ============================================================== */
-/* MODALS & TOASTS: more opaque so text stays readable            */
+/* TRAINER LICENCE (home hero)                                     */
 /* ============================================================== */
-.fixed.inset-0 > [class*="rounded-2xl"],
-.fixed.inset-0 > [class*="rounded-3xl"] {
-  background: linear-gradient(135deg, var(--glass-modal-hi), var(--glass-modal-lo)) !important;
-  -webkit-backdrop-filter: blur(34px) saturate(180%);
-  backdrop-filter: blur(34px) saturate(180%);
+.licence {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--panel);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  backdrop-filter: blur(14px) saturate(130%);
+  border: 1px solid var(--hairline);
 }
 
-/* ============================================================== */
-/* INPUTS                                                         */
-/* ============================================================== */
-input,
-textarea {
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+.licence-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 14px;
+  background: var(--red);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: var(--font-display), sans-serif;
 }
+
+.licence-photo {
+  width: 60px;
+  height: 72px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid var(--hairline);
+  background: var(--track);
+}
+
+.xp-notches { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+.xp-notches > span { height: 8px; border-radius: 2px; background: var(--track); }
+.xp-notches > span[data-on="true"] { background: var(--red); }
+
+.ledger { display: grid; grid-template-columns: repeat(3, 1fr); }
+.ledger > div { padding: 10px 14px; }
+.ledger > div + div { border-left: 1px solid var(--hairline); }
+
+.panel-rows > * + * { border-top: 1px solid var(--hairline); }
+
+/* ============================================================== */
+/* BUTTONS (class names kept so every tab picks up the new look)   */
+/* ============================================================== */
+.btn-violet {
+  background: var(--red);
+  color: #ffffff !important;
+  font-weight: 600;
+  border-radius: 10px;
+  box-shadow: none;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+.btn-violet:hover { background: #d3341f; }
+.btn-violet:active { transform: scale(0.98); }
+
+.btn-gold {
+  background: var(--gold);
+  color: #1a1304 !important;
+  font-weight: 700;
+  border-radius: 10px;
+  box-shadow: none;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+.btn-gold:hover { background: #e9b227; }
+.btn-gold:active { transform: scale(0.98); }
+
+/* ============================================================== */
+/* MODALS, INPUTS, TEXT CONTRAST                                   */
+/* ============================================================== */
+.fixed.inset-0 > [class*="rounded-2xl"] {
+  background: var(--panel-solid);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+input, textarea { font-family: var(--font-body), sans-serif; }
 
 .dark input,
 [data-theme="dark"] input,
@@ -257,121 +358,31 @@ textarea {
 [data-theme="dark"] textarea {
   color: #ffffff !important;
   background-color: rgba(255, 255, 255, 0.07) !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
+  border-color: var(--hairline) !important;
 }
 
-/* Fallback for browsers without backdrop-filter */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .liquid-glass, .glass-surface, .glass-card, .liquid-glass-accent, .glass-accent,
-  .bg-white, .dark\:bg-\[\#141721\], .bg-\[\#141721\] {
-    background: var(--glass-modal-hi);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  body::before { animation: none; }
-}
-
-/* ============================================================== */
-/* BUTTON STYLES                                                  */
-/* ============================================================== */
-
-.btn-violet {
-  background: #6366f1;
-  color: #ffffff !important;
-  font-weight: 700;
-  border-radius: 14px;
-  box-shadow: 0 4px 14px -2px rgba(99, 102, 241, 0.4);
-  transition: all 0.15s ease;
-}
-.btn-violet:hover {
-  background: #4f46e5;
-}
-.btn-violet:active {
-  transform: scale(0.97);
-}
-
-.btn-gold {
-  background: #f59e0b;
-  color: #000000 !important;
-  font-weight: 800;
-  border-radius: 14px;
-  box-shadow: 0 4px 14px -2px rgba(245, 158, 11, 0.35);
-  transition: all 0.15s ease;
-}
-.btn-gold:hover {
-  background: #d97706;
-}
-.btn-gold:active {
-  transform: scale(0.97);
-}
-
-/* Ensure gold button text stays dark even in dark mode */
-.dark .btn-gold,
-[data-theme="dark"] .btn-gold {
-  color: #000000 !important;
-}
-
-/* ============================================================== */
-/* THEME COLOR CONTRAST RULES                                     */
-/* ============================================================== */
-
-/* Light mode typography defaults */
-.light,
-[data-theme="light"],
-:root:not(.dark) {
-  color: #0f172a;
-}
-
-/* Dark mode text readability */
-.dark,
-[data-theme="dark"] {
-  color: #f8fafc;
-}
+.light, [data-theme="light"], :root:not(.dark) { color: var(--ink); }
+.dark, [data-theme="dark"] { color: var(--ink); }
 
 .dark h1, .dark h2, .dark h3, .dark h4,
 [data-theme="dark"] h1, [data-theme="dark"] h2, [data-theme="dark"] h3, [data-theme="dark"] h4 {
-  color: #ffffff;
+  color: var(--ink);
 }
 
-/* Controlled dark text adaptation without breaking colored pills */
-.dark .text-slate-900,
-[data-theme="dark"] .text-slate-900,
-.dark .text-slate-800,
-[data-theme="dark"] .text-slate-800 {
-  color: #f8fafc !important;
-}
+.dark .text-slate-900, [data-theme="dark"] .text-slate-900,
+.dark .text-slate-800, [data-theme="dark"] .text-slate-800 { color: var(--ink) !important; }
 
-.dark .text-slate-700,
-[data-theme="dark"] .text-slate-700,
-.dark .text-slate-600,
-[data-theme="dark"] .text-slate-600 {
-  color: #cbd5e1 !important;
-}
+.dark .text-slate-700, [data-theme="dark"] .text-slate-700,
+.dark .text-slate-600, [data-theme="dark"] .text-slate-600 { color: var(--ink-soft) !important; }
 
-.dark .text-slate-500,
-[data-theme="dark"] .text-slate-500,
-.dark .text-slate-400,
-[data-theme="dark"] .text-slate-400 {
-  color: #94a3b8 !important;
-}
+.dark .text-slate-500, [data-theme="dark"] .text-slate-500,
+.dark .text-slate-400, [data-theme="dark"] .text-slate-400 { color: var(--ink-muted) !important; }
 
-/* Subtle clean scrollbar */
-::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
-  border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.45);
-}
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--hairline); border-radius: 9999px; }
 
+/* Clean Animation Utilities */
 /* Clean Animation Utilities */
 @keyframes pokeFloat {
   0%, 100% { transform: translateY(0px); }

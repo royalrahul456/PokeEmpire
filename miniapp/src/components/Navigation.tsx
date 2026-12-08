@@ -25,8 +25,8 @@ export const Navigation: React.FC<NavigationProps> = ({ activeTab, onTabChange }
   };
 
   return (
-    <div className="fixed bottom-3 left-0 right-0 z-50 px-4 max-w-md mx-auto pointer-events-none">
-      <nav className="liquid-glass-dock pointer-events-auto rounded-[26px] px-2 py-1.5 flex justify-around items-center">
+    <div className="fixed bottom-0 left-0 right-0 z-50 mx-auto max-w-md">
+      <nav className="tab-bar flex" aria-label="Main">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           const Icon = tab.icon;
@@ -35,18 +35,11 @@ export const Navigation: React.FC<NavigationProps> = ({ activeTab, onTabChange }
             <button
               key={tab.id}
               onClick={() => handleSelect(tab.id)}
-              className={`relative flex flex-col items-center justify-center py-1.5 px-3 rounded-2xl transition-all duration-200 active:scale-95 ${
-                isActive
-                  ? "dock-active-pill text-amber-600 dark:text-amber-400 font-bold"
-                  : "border border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
-              }`}
+              aria-current={isActive ? "page" : undefined}
+              className="tab-item"
             >
-              <Icon
-                className={`w-5 h-5 transition-transform duration-150 ${
-                  isActive ? "scale-105" : ""
-                }`}
-              />
-              <span className="text-[10px] mt-0.5 font-semibold tracking-tight">{tab.label}</span>
+              <Icon className="h-5 w-5" />
+              <span>{tab.label}</span>
             </button>
           );
         })}

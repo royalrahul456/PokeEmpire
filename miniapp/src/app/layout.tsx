@@ -1,11 +1,26 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
+import { Chakra_Petch, Figtree } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/lib/themeContext";
 
+// Display and numerals: squared, console-like. Body: friendly and very legible on small phone screens.
+const display = Chakra_Petch({
+  weight: ["500", "600", "700"],
+  subsets: ["latin"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+const body = Figtree({
+  subsets: ["latin"],
+  variable: "--font-body",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
-  title: "POKEEMPIRE - Official Telegram Mini App",
-  description: "POKEEMPIRE: Premium Pokémon gaming ecosystem with advanced turn-based PvP Arena, Guilds, and Leaderboards.",
+  title: "PokéEmpire",
+  description: "Collect Pokémon, duel other trainers, and climb the ranks with your guild.",
   icons: {
     icon: "/logo.png",
     apple: "/logo.png",
@@ -25,7 +40,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" suppressHydrationWarning className="dark h-full">
+    <html lang="en" suppressHydrationWarning className={`dark h-full ${display.variable} ${body.variable}`}>
       <head>
         <Script
           src="https://telegram.org/js/telegram-web-app.js"

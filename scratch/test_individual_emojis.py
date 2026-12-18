@@ -15,7 +15,8 @@ if sys.platform.startswith('win'):
 from utils.emoji_patch import EMOJI_MAPPING
 
 async def main():
-    bot_token = "8733227680:AAGuWXY9eIAFfMG8YSZZ2WUzM1E25e5melU"
+    import config
+    bot_token = config.BOT_TOKEN
     admin_id = 6593485710
 
     bot = Bot(token=bot_token)

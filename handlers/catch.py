@@ -27,7 +27,7 @@ async def cmd_catch(message: Message, db: AsyncSession):
     # Check command parameter
     parts = (message.text or "").split(maxsplit=1)
     if len(parts) < 2:
-        await message.answer("⚠️ Format: `/catch <pokemon_name>`")
+        await message.answer("⚠️ Format: <code>/catch &lt;pokemon_name&gt;</code>", parse_mode="HTML")
         return
 
     guess = parts[1].strip().lower()
@@ -234,7 +234,7 @@ async def cmd_catch(message: Message, db: AsyncSession):
             spawn_time = spawn.spawned_at
             if spawn_time.tzinfo is not None:
                 spawn_time = spawn_time.replace(tzinfo=None)
-            now_time = datetime.datetime.now()
+            now_time = datetime.datetime.utcnow()
             time_taken = max(1, int((now_time - spawn_time).total_seconds()))
 
         # 3. Format unified rich catch card (Article format with blockquote)
@@ -285,8 +285,9 @@ async def cmd_catch(message: Message, db: AsyncSession):
         print(f"[CATCH ERROR] user={user_id} chat={chat_id} pokemon={pokemon_name} error_type={type(e).__name__}: {e}")
         traceback.print_exc()
         await message.answer(
-            f"❌ **Catch failed!** A database error occurred.\n"
-            f"Please try again. If this keeps happening, contact the bot owner."
+            "❌ <b>Catch failed!</b> A database error occurred.\n"
+            "Please try again. If this keeps happening, contact the bot owner.",
+            parse_mode="HTML"
         )
 
 @router.callback_query(F.data == "spawn_hint")

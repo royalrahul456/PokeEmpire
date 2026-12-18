@@ -941,7 +941,7 @@ async def cmd_guild_lb(message: Message, db: AsyncSession):
     guilds = res.scalars().all()
 
     if not guilds:
-        await message.answer("🏰 No Guilds founded yet! Create one with `/guild create <name>`.")
+        await message.answer("🏰 No Guilds founded yet! Create one with <code>/guild create &lt;name&gt;</code>.", parse_mode="HTML")
         return
 
     rows = []

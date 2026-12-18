@@ -155,9 +155,10 @@ async def cmd_vip_plan(message: Message, db: AsyncSession):
 
 # ── COMMAND: /vipclaim ───────────────────────────────────────────────────────
 @router.message(Command("vipclaim", "vc", ignore_mention=True))
-async def cmd_vip_claim(message: Message, db: AsyncSession):
-    user_id = message.from_user.id if message.from_user else 0
-    user_name = message.from_user.first_name if message.from_user else "Trainer"
+async def cmd_vip_claim(message: Message, db: AsyncSession, actor=None):
+    target_user = actor or message.from_user
+    user_id = target_user.id if target_user else 0
+    user_name = target_user.first_name if target_user else "Trainer"
 
     u_stmt = select(User).where(User.id == user_id)
     u_res = await db.execute(u_stmt)
@@ -166,7 +167,7 @@ async def cmd_vip_claim(message: Message, db: AsyncSession):
     if not user_db:
         user_db = User(
             id=user_id,
-            username=message.from_user.username if message.from_user else None,
+            username=target_user.username if target_user else None,
             nickname=user_name,
             coins=500
         )
@@ -304,9 +305,10 @@ async def cmd_vip_claim(message: Message, db: AsyncSession):
 
 # ── COMMAND: /vipdaily ───────────────────────────────────────────────────────
 @router.message(Command("vipdaily", "vd", ignore_mention=True))
-async def cmd_vip_daily(message: Message, db: AsyncSession):
-    user_id = message.from_user.id if message.from_user else 0
-    user_name = message.from_user.first_name if message.from_user else "Trainer"
+async def cmd_vip_daily(message: Message, db: AsyncSession, actor=None):
+    target_user = actor or message.from_user
+    user_id = target_user.id if target_user else 0
+    user_name = target_user.first_name if target_user else "Trainer"
 
     u_stmt = select(User).where(User.id == user_id)
     u_res = await db.execute(u_stmt)
@@ -315,7 +317,7 @@ async def cmd_vip_daily(message: Message, db: AsyncSession):
     if not user_db:
         user_db = User(
             id=user_id,
-            username=message.from_user.username if message.from_user else None,
+            username=target_user.username if target_user else None,
             nickname=user_name,
             coins=500
         )
@@ -715,10 +717,10 @@ async def cb_vip_preview_claim(callback: CallbackQuery):
 @router.callback_query(F.data == "vip_act_daily")
 async def cb_vip_act_daily(callback: CallbackQuery, db: AsyncSession):
     await callback.answer("⚡ Running /vipdaily...")
-    await cmd_vip_daily(callback.message, db)
+    await cmd_vip_daily(callback.message, db, actor=callback.from_user)
 
 
 @router.callback_query(F.data == "vip_act_claim")
 async def cb_vip_act_claim(callback: CallbackQuery, db: AsyncSession):
     await callback.answer("⚡ Running /vipclaim...")
-    await cmd_vip_claim(callback.message, db)
+    await cmd_vip_claim(callback.message, db, actor=callback.from_user)

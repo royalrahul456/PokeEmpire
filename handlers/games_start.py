@@ -347,6 +347,9 @@ async def cmd_games_hub(message: Message):
 
 @router.message(Command("balance", "bal", "coins", "wallet", ignore_mention=True))
 async def cmd_balance(message: Message, db: AsyncSession):
+    from handlers.games import _should_games_bot_respond_to_rpg
+    if not _should_games_bot_respond_to_rpg(message):
+        return
     user_id = message.from_user.id
     user_name = html.escape(message.from_user.first_name or "Trainer")
     
@@ -355,7 +358,7 @@ async def cmd_balance(message: Message, db: AsyncSession):
     user = res.scalar_one_or_none()
     
     if not user:
-        user = User(id=user_id, username=message.from_user.username, coins=1000, gems=10)
+        user = User(id=user_id, username=message.from_user.username, coins=500, gems=10)
         db.add(user)
         await db.commit()
         await db.refresh(user)
@@ -523,7 +526,7 @@ async def cb_launch_spin(callback: CallbackQuery, db: AsyncSession):
         await callback.message.answer(GROUP_ONLY_GAMES_NOTICE, reply_markup=get_official_group_keyboard(), parse_mode="HTML")
         return
     from handlers.games import cmd_spin
-    await cmd_spin(callback.message, db)
+    await cmd_spin(callback.message, db, actor=callback.from_user)
 
 @router.callback_query(F.data == "btn_launch_dice")
 async def cb_launch_dice(callback: CallbackQuery):
@@ -651,7 +654,7 @@ async def cb_launch_coinflip(callback: CallbackQuery):
 async def cb_check_streak(callback: CallbackQuery, db: AsyncSession):
     await callback.answer()
     from handlers.games import cmd_streak
-    await cmd_streak(callback.message, db)
+    await cmd_streak(callback.message, db, actor=callback.from_user, from_callback=True)
 
 @router.message(Command("streak", "streaks", ignore_mention=True))
 async def cmd_arena_streak(message: Message, db: AsyncSession):

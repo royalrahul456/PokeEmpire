@@ -57,15 +57,24 @@ async def cmd_start(message: Message, db: AsyncSession):
         res = await db.execute(stmt)
         user_db = res.scalar_one_or_none()
 
+        is_dm = bool(message.chat and message.chat.type == "private")
         if not user_db:
             user_db = User(
                 id=user_id,
                 username=username,
                 nickname=nickname,
-                coins=500
+                coins=500,
+                dm_started=is_dm
             )
             db.add(user_db)
             await db.commit()
+        elif is_dm and not getattr(user_db, "dm_started", False):
+            user_db.dm_started = True
+            await db.commit()
+
+        if is_dm:
+            from utils.membership import dm_started_cache
+            dm_started_cache[user_id] = True
 
     bot_info = await message.bot.get_me()
     bot_username = bot_info.username or "PokeEmpireBot"
@@ -173,7 +182,6 @@ async def cmd_help(message: Message):
         f"✦ <code>/transactions</code> — View coin transaction history\n"
         f"✦ <code>/pokemon</code> — View caught collection bag\n"
         f"✦ <code>/pokedex</code> — Review species checklist\n"
-        f"✦ <code>/rankings</code> — View chat message leaderboards\n"
         f"✦ <code>/catch &lt;name&gt;</code> — Catch a wild Pokémon\n"
         f"✦ <code>/auction</code> — List Pokémon for live auction\n"
         f"✦ <code>/report &lt;issue&gt;</code> — Report a bug to the Bot Creator</blockquote>\n\n"
@@ -611,24 +619,6 @@ async def cb_dm_events(callback: CallbackQuery):
     except Exception:
         try:
             await callback.message.edit_text(event_text, reply_markup=get_back_to_hub_keyboard(), parse_mode="HTML")
-        except Exception:
-            pass
-    await callback.answer()
-
-@router.callback_query(F.data == "dm_rankings_info")
-async def cb_dm_rankings_info(callback: CallbackQuery):
-    rank_text = (
-        f"📈 <b>CHAT ACTIVITY LEADERBOARD</b> 📈\n"
-        f"───────────────\n\n"
-        f"Track chat message activity and view top chatters in any group chat!\n\n"
-        f"👉 <b>How to use</b>: Type <code>/rankings</code> inside any group chat to open the group leaderboard.\n\n"
-        f"<blockquote>👑 <b>Weekly & Monthly Rewards</b>: The top chatters on reset win a direct <b>Shiny or Normal Legendary / Mythical Pokémon</b> gift added straight to their inventory! 🎉</blockquote>"
-    )
-    try:
-        await callback.message.edit_caption(caption=rank_text, reply_markup=get_back_to_hub_keyboard(), parse_mode="HTML")
-    except Exception:
-        try:
-            await callback.message.edit_text(rank_text, reply_markup=get_back_to_hub_keyboard(), parse_mode="HTML")
         except Exception:
             pass
     await callback.answer()
@@ -1433,12 +1423,36 @@ async def cb_adm_toggle_nameguess(callback: CallbackQuery, db: AsyncSession):
 
 @router.callback_query(F.data == "verify_membership")
 async def cb_verify_membership(callback: CallbackQuery, db: AsyncSession):
-    from utils.membership import check_membership
-    is_member = await check_membership(callback.bot, callback.from_user.id, force_refresh=True)
-    if is_member:
+    from utils.membership import check_membership_details, has_dm_started
+    user_id = callback.from_user.id
+    chat_id = callback.message.chat.id if callback.message else None
+    is_private = bool(callback.message and callback.message.chat.type == "private")
+
+    in_group, in_channel = await check_membership_details(
+        callback.bot, user_id, force_refresh=True, current_chat_id=chat_id
+    )
+    dm_ok = True if is_private else await has_dm_started(user_id)
+
+    if in_group and in_channel and dm_ok:
         await callback.answer("✅ Verification successful! Welcome to PokéEmpire!", show_alert=True)
-        await cb_dm_home(callback, db)
+        if is_private:
+            await cb_dm_home(callback, db)
+        else:
+            try:
+                await callback.message.delete()
+            except Exception:
+                pass
     else:
-        await callback.answer("❌ Verification failed. You still haven't joined our official group chat!", show_alert=True)
+        missing = []
+        if not in_group:
+            missing.append("Official Group (pokeempireunion)")
+        if not in_channel:
+            missing.append("Updates Channel (pokeempireupdates)")
+        if not dm_ok:
+            missing.append("Start Bot in DM (/start)")
+        await callback.answer(
+            f"❌ Verification failed. Missing: {', '.join(missing)}",
+            show_alert=True
+        )
 
 

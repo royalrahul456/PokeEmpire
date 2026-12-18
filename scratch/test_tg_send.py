@@ -10,7 +10,8 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from utils.emoji_patch import process_text_or_caption, patch_bot_emojis
 
 async def main():
-    bot_token = "8733227680:AAGuWXY9eIAFfMG8YSZZ2WUzM1E25e5melU"
+    import config
+    bot_token = config.BOT_TOKEN
     admin_id = 6593485710
 
     bot = Bot(token=bot_token)

@@ -1946,7 +1946,7 @@ async def cmd_fav(message: Message, db: AsyncSession):
     user_id = message.from_user.id
     parts = message.text.split()
     if len(parts) < 2:
-        await message.answer("⚠️ Format: `/fav <pokedex_id>[.form_index]`\n(e.g., `/fav 251` or `/fav 6.1` to set Charizard AMV as your favorite cover)")
+        await message.answer("⚠️ Format: <code>/fav &lt;pokedex_id&gt;[.form_index]</code>\n(e.g., <code>/fav 251</code> or <code>/fav 6.1</code> to set Charizard AMV as your favorite cover)", parse_mode="HTML")
         return
         
     fav_str = parts[1].strip()
@@ -1961,7 +1961,7 @@ async def cmd_fav(message: Message, db: AsyncSession):
         pokemon_id = int(fav_str)
         
     if pokemon_id is None:
-        await message.answer("⚠️ Format: `/fav <pokedex_id>[.form_index]`\n(e.g., `/fav 251` or `/fav 6.1` to set Charizard AMV as your favorite cover)")
+        await message.answer("⚠️ Format: <code>/fav &lt;pokedex_id&gt;[.form_index]</code>\n(e.g., <code>/fav 251</code> or <code>/fav 6.1</code> to set Charizard AMV as your favorite cover)", parse_mode="HTML")
         return
     
     if form_index > 0:
@@ -2021,157 +2021,6 @@ async def cmd_unfav(message: Message, db: AsyncSession):
         parse_mode="HTML"
     )
 
-
-async def build_rankings_payload(chat_id: int, user_id: int, period: str, db: AsyncSession):
-    from utils.group_monitor import flush_chat_activity
-    try:
-        await flush_chat_activity(chat_id)
-    except Exception:
-        pass
-
-    period_lower = period.lower()
-    from database.models import ChatMessageStat, User
-    from datetime import datetime
-
-    if period_lower == "daily":
-        order_col = ChatMessageStat.daily_count
-        period_title = "Daily"
-    elif period_lower == "weekly":
-        order_col = ChatMessageStat.weekly_count
-        period_title = "Weekly"
-    elif period_lower == "monthly":
-        order_col = ChatMessageStat.monthly_count
-        period_title = "Monthly"
-    else:
-        period_lower = "overall"
-        order_col = ChatMessageStat.overall_count
-        period_title = "Overall"
-
-    stmt = (
-        select(ChatMessageStat, User)
-        .join(User, ChatMessageStat.user_id == User.id)
-        .where(ChatMessageStat.chat_id == chat_id)
-        .order_by(order_col.desc(), ChatMessageStat.overall_count.desc())
-        .limit(10)
-    )
-    res = await db.execute(stmt)
-    records = res.all()
-
-    if not records:
-        all_u_stmt = select(User.id).limit(10)
-        all_u_res = await db.execute(all_u_stmt)
-        all_uids = [r[0] for r in all_u_res.all()]
-        if all_uids:
-            now_dt = datetime.utcnow()
-            today_str = now_dt.strftime("%Y-%m-%d")
-            week_str = now_dt.strftime("%Y-%W")
-            month_str = now_dt.strftime("%Y-%m")
-            for uid in all_uids:
-                c_stmt = select(ChatMessageStat).where(ChatMessageStat.user_id == uid, ChatMessageStat.chat_id == chat_id)
-                c_res = await db.execute(c_stmt)
-                if not c_res.scalar_one_or_none():
-                    db.add(ChatMessageStat(
-                        user_id=uid,
-                        chat_id=chat_id,
-                        daily_count=1,
-                        weekly_count=1,
-                        monthly_count=1,
-                        overall_count=1,
-                        last_daily_reset=today_str,
-                        last_weekly_reset=week_str,
-                        last_monthly_reset=month_str
-                    ))
-            await db.commit()
-            res = await db.execute(stmt)
-            records = res.all()
-
-    tot_stmt = select(func.sum(order_col)).where(ChatMessageStat.chat_id == chat_id)
-    tot_res = await db.execute(tot_stmt)
-    total_chat_messages = tot_res.scalar() or 0
-
-    from database.models import GroupSetting
-    gs_stmt = select(GroupSetting.message_counter).where(GroupSetting.chat_id == chat_id)
-    gs_res = await db.execute(gs_stmt)
-    gs_counter = gs_res.scalar() or 0
-    total_chat_messages = max(total_chat_messages, gs_counter)
-
-    formatted_total = f"{total_chat_messages:,}".replace(",", ".")
-
-    rows = []
-    for idx, (stat, u) in enumerate(records, start=1):
-        count = getattr(stat, f"{period_lower}_count", 0)
-        formatted_count = f"{count:,}".replace(",", ".")
-        
-        display_name = html.escape(u.nickname or u.username or f"Trainer {u.id}")
-        if u.username:
-            user_str = f'<a href="https://t.me/{u.username}">{display_name}</a>'
-        else:
-            user_str = display_name
-            
-        rows.append(f"✦ {idx}. 👤 {user_str} ➔ {formatted_count} msgs")
-
-    ranks_body = "\n".join(rows) if rows else "<i>No chat activity recorded yet for this period.</i>"
-
-    text = (
-        f"⚡ <b>CHAT RANKINGS</b> ⚡\n"
-        f"◈ ──────────────── ◈\n"
-        f"🏆 <b>Leaderboard ({period_title})</b>\n\n"
-        f"{ranks_body}\n\n"
-        f"◈ ──────────────── ◈\n"
-        f"✉️ <b>Total messages:</b> {formatted_total}"
-    )
-
-    builder = InlineKeyboardBuilder()
-    builder.row(
-        InlineKeyboardButton(text="📅 Daily", callback_data=f"rank_{chat_id}_{user_id}_daily"),
-        InlineKeyboardButton(text="🗓️ Weekly", callback_data=f"rank_{chat_id}_{user_id}_weekly")
-    )
-    builder.row(
-        InlineKeyboardButton(text="📆 Monthly", callback_data=f"rank_{chat_id}_{user_id}_monthly"),
-        InlineKeyboardButton(text="🏆 Overall", callback_data=f"rank_{chat_id}_{user_id}_overall")
-    )
-
-    return text, builder.as_markup()
-
-
-@router.message(Command("rankings", "chatrankings", "chattop", ignore_mention=True))
-async def cmd_rankings(message: Message, db: AsyncSession):
-    if message.chat.type not in ["group", "supergroup"]:
-        await message.answer("⚠️ Chat Rankings are for group chats! Use /rankings inside a group chat.")
-        return
-
-    text, kb = await build_rankings_payload(message.chat.id, message.from_user.id, "weekly", db)
-    await send_cover_media(
-        chat_id=message.chat.id,
-        key="pokedex",
-        caption=text,
-        reply_markup=kb,
-        bot=message.bot,
-        default_file="data/pokeempire_banner.png",
-        message_to_reply=message
-    )
-
-
-@router.callback_query(F.data.startswith("rank_"))
-async def cb_rankings_filter(callback: CallbackQuery, db: AsyncSession):
-    parts = callback.data.split("_")
-    chat_id = int(parts[1])
-    user_id = int(parts[2])
-    period = parts[3]
-
-    if callback.from_user.id != user_id:
-        await callback.answer("❌ This is not your menu! Type /rankings to view yours.", show_alert=True)
-        return
-
-    text, kb = await build_rankings_payload(chat_id, user_id, period, db)
-    try:
-        if callback.message.photo or callback.message.video or callback.message.animation:
-            await callback.message.edit_caption(caption=text, reply_markup=kb, parse_mode="HTML")
-        else:
-            await callback.message.edit_text(text=text, reply_markup=kb, parse_mode="HTML")
-    except Exception as e:
-        print(f"Error editing rankings callback: {e}")
-    await callback.answer()
 
 @router.message(Command("search", ignore_mention=True))
 @router.message(Command("s", ignore_mention=True))
@@ -2507,7 +2356,7 @@ async def cb_profile_view(callback: CallbackQuery, db: AsyncSession):
 async def cmd_dex(message: Message, db: AsyncSession):
     parts = message.text.split()
     if len(parts) < 2:
-        await message.answer("⚠️ Format: `/dex <pokemon_name_or_id>`")
+        await message.answer("⚠️ Format: <code>/dex &lt;pokemon_name_or_id&gt;</code>", parse_mode="HTML")
         return
         
     query = " ".join(parts[1:]).strip().lower()
@@ -2847,7 +2696,7 @@ async def cmd_gift(message: Message, db: AsyncSession):
     
     if message.reply_to_message:
         if len(parts) < 2:
-            await message.answer("⚠️ Format (replying): `/gift <pokedex_id>[.form_index]`")
+            await message.answer("⚠️ Format (replying): <code>/gift &lt;pokedex_id&gt;[.form_index]</code>", parse_mode="HTML")
             return
         rep_user = message.reply_to_message.from_user
         if rep_user.is_bot:
@@ -2860,7 +2709,7 @@ async def cmd_gift(message: Message, db: AsyncSession):
         gift_str = parts[1]
     else:
         if len(parts) < 3:
-            await message.answer("⚠️ Format: `/gift <@username or user_id> <pokedex_id>[.form_index]`\n(or reply to their message with `/gift <pokedex_id>[.form_index]`)")
+            await message.answer("⚠️ Format: <code>/gift &lt;@username or user_id&gt; &lt;pokedex_id&gt;[.form_index]</code>\n(or reply to their message with <code>/gift &lt;pokedex_id&gt;[.form_index]</code>)", parse_mode="HTML")
             return
             
         target_str = parts[1]

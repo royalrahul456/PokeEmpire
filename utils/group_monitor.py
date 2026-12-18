@@ -265,8 +265,6 @@ class GroupActivityMiddleware(BaseMiddleware):
                 if current_count >= threshold:
                     # Immediately reset counter so subsequent messages count towards next spawn
                     group_message_counters[chat_id] = 0
-                    # Set new random spawn threshold for variety
-                    cached_setting["spawn_threshold"] = random.randint(50, 100)
                     
                     bot = data.get("bot") or event.bot
                     thread_id = getattr(event, "message_thread_id", None)

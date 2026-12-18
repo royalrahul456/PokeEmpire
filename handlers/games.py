@@ -123,7 +123,7 @@ async def cmd_daily(message: Message, db: AsyncSession):
     user = res.scalar_one_or_none()
 
     if not user:
-        user = User(id=user_id, username=message.from_user.username, nickname=nickname)
+        user = User(id=user_id, username=target_user.username, nickname=nickname)
         db.add(user)
         await db.flush()
 
@@ -158,14 +158,15 @@ async def cmd_daily(message: Message, db: AsyncSession):
     await message.answer(text, parse_mode="HTML")
 
 @router.message(Command("spin", "wheel", ignore_mention=True))
-async def cmd_spin(message: Message, db: AsyncSession):
+async def cmd_spin(message: Message, db: AsyncSession, actor=None):
     if message.chat.type == "private":
         await message.answer(GROUP_ONLY_GAMES_NOTICE, reply_markup=get_official_group_keyboard(), parse_mode="HTML")
         return
 
     import html
-    user_id = message.from_user.id
-    nickname = message.from_user.first_name
+    target_user = actor or message.from_user
+    user_id = target_user.id
+    nickname = target_user.first_name
 
     # Check/Register user
     stmt = select(User).where(User.id == user_id)
@@ -173,7 +174,7 @@ async def cmd_spin(message: Message, db: AsyncSession):
     user = res.scalar_one_or_none()
 
     if not user:
-        user = User(id=user_id, username=message.from_user.username, nickname=nickname)
+        user = User(id=user_id, username=target_user.username, nickname=nickname)
         db.add(user)
         await db.flush()
 
@@ -3288,10 +3289,11 @@ async def cmd_balance(message: Message, db: AsyncSession):
         await message.answer("❌ An error occurred while retrieving your balance.")
 
 @router.message(Command("streak", "streaks", ignore_mention=True))
-async def cmd_streak(message: Message, db: AsyncSession):
-    if not _should_games_bot_respond_to_rpg(message):
+async def cmd_streak(message: Message, db: AsyncSession, actor=None, from_callback: bool = False):
+    if not from_callback and not _should_games_bot_respond_to_rpg(message):
         return
-    user_id = message.from_user.id
+    target_user = actor or message.from_user
+    user_id = target_user.id
     
     # Check registration
     stmt = select(User).where(User.id == user_id)

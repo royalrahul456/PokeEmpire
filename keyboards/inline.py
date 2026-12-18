@@ -58,17 +58,12 @@ def get_start_welcome_keyboard(bot_username: str, is_private: bool = True) -> In
             url=getattr(config, "SUPPORT_GROUP_URL", "https://t.me/PokeEmpire")
         )
     )
-    # Row 3: Help & Stats
+    # Row 3: Help
     builder.row(
         create_styled_button(
             text="ℹ️ Help & Guide",
             key="help",
             callback_data="dm_help"
-        ),
-        create_styled_button(
-            text="📊 Chat Rankings",
-            key="stats",
-            callback_data="dm_rankings_info"
         )
     )
     return builder.as_markup()
@@ -104,9 +99,6 @@ def get_dm_menu_keyboard() -> InlineKeyboardMarkup:
     )
     builder.row(
         create_styled_button(text="🔥 Streak", key="streak", callback_data="dm_streak"),
-        create_styled_button(text="📊 Chat Rankings", key="stats", callback_data="dm_rankings_info")
-    )
-    builder.row(
         create_styled_button(text="ℹ️ Help & Guide", key="help", callback_data="dm_help")
     )
     return builder.as_markup()
@@ -229,9 +221,6 @@ def get_admin_menu_keyboard() -> InlineKeyboardMarkup:
     )
     builder.row(
         create_styled_button(text="🔥 Streak", key="streak", callback_data="dm_streak"),
-        create_styled_button(text="📊 Chat Rankings", key="stats", callback_data="dm_rankings_info")
-    )
-    builder.row(
         create_styled_button(text="ℹ️ Help & Guide", key="help", callback_data="dm_help")
     )
     builder.row(

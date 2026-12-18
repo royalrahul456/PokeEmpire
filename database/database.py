@@ -134,6 +134,7 @@ async def init_db():
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_vip_daily TIMESTAMP;",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS vip_daily_streak INTEGER DEFAULT 0;",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_vip_claim TIMESTAMP;",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS dm_started BOOLEAN DEFAULT false;",
             # Fix active_mines_games schema if old columns exist
             """DO $$
             BEGIN
@@ -238,7 +239,8 @@ async def init_db():
                     ("vip_tier", "VARCHAR(50)"),
                     ("last_vip_daily", "TIMESTAMP"),
                     ("vip_daily_streak", "INTEGER DEFAULT 0"),
-                    ("last_vip_claim", "TIMESTAMP")
+                    ("last_vip_claim", "TIMESTAMP"),
+                    ("dm_started", "BOOLEAN DEFAULT 0")
                 ]
                 for col, col_type in streak_cols:
                     try: await conn.execute(text(f"ALTER TABLE users ADD COLUMN {col} {col_type}"))

@@ -36,6 +36,7 @@ class User(Base):
     last_vip_daily = Column(DateTime, nullable=True)
     vip_daily_streak = Column(Integer, default=0, nullable=False)
     last_vip_claim = Column(DateTime, nullable=True)
+    dm_started = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=func.now(), nullable=False)
 
     # Relationships

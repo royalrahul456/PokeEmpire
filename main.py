@@ -626,12 +626,12 @@ async def main():
     dp.message.outer_middleware(CommandPrefixMiddleware())
     dp.message.outer_middleware(GroupActivityMiddleware())
     dp.message.outer_middleware(AntiSpamMiddleware())
-    dp.message.outer_middleware(MembershipMiddleware())
     dp.callback_query.outer_middleware(AntiSpamMiddleware())
-    dp.callback_query.outer_middleware(MembershipMiddleware())
 
-    # Inner middlewares: ONLY acquire DB session when a command/callback actually matches a handler!
+    # Inner middlewares: ONLY run when a command/callback actually matches our bot's handler!
+    dp.message.middleware(MembershipMiddleware())
     dp.message.middleware(DbSessionMiddleware())
+    dp.callback_query.middleware(MembershipMiddleware())
     dp.callback_query.middleware(DbSessionMiddleware())
 
     # Check if dual bot configuration is active
@@ -697,10 +697,10 @@ async def main():
 
         dp_games.message.outer_middleware(CommandPrefixMiddleware())
         dp_games.message.outer_middleware(AntiSpamMiddleware())
-        dp_games.message.outer_middleware(MembershipMiddleware(check_bot=bot))
         dp_games.callback_query.outer_middleware(AntiSpamMiddleware())
-        dp_games.callback_query.outer_middleware(MembershipMiddleware(check_bot=bot))
+        dp_games.message.middleware(MembershipMiddleware(check_bot=bot))
         dp_games.message.middleware(DbSessionMiddleware())
+        dp_games.callback_query.middleware(MembershipMiddleware(check_bot=bot))
         dp_games.callback_query.middleware(DbSessionMiddleware())
         
         dp_games.include_router(games_start.router)

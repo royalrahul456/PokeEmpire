@@ -218,6 +218,30 @@ class MembershipMiddleware(BaseMiddleware):
             if is_message:
                 raw_t = (event.text or event.caption or "").strip()
                 if raw_t.startswith("/"):
+                    cmd_token = raw_t[1:].split(maxsplit=1)[0]
+                    cmd_name, at_sep, mention = cmd_token.partition("@")
+                    cmd_name = cmd_name.lower()
+
+                    # Ignore commands explicitly addressed to another bot (e.g. /help@OtherBot)
+                    if at_sep:
+                        allowed_bots = {
+                            getattr(config, "MAIN_BOT_USERNAME", "@pokeempirebot").lstrip("@").lower(),
+                            getattr(config, "GAMES_BOT_USERNAME", "@PokeXArenaBot").lstrip("@").lower(),
+                        }
+                        if mention.lower() not in allowed_bots:
+                            return await handler(event, data)
+
+                    # On Games Bot in groups, skip Main-Bot-owned RPG commands unless explicitly mentioned
+                    if self.check_bot is not None:
+                        rpg_cmds = {
+                            "balance", "bal", "coins", "wallet",
+                            "streak", "streaks", "daily",
+                            "streaklb", "slb", "streakslb", "streaksleaderboard",
+                        }
+                        games_uname = getattr(config, "GAMES_BOT_USERNAME", "@PokeXArenaBot").lstrip("@").lower()
+                        if cmd_name in rpg_cmds and mention.lower() != games_uname:
+                            return await handler(event, data)
+
                     should_check = True
             elif is_callback:
                 should_check = True

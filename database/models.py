@@ -37,6 +37,9 @@ class User(Base):
     vip_daily_streak = Column(Integer, default=0, nullable=False)
     last_vip_claim = Column(DateTime, nullable=True)
     dm_started = Column(Boolean, default=False, nullable=False)
+    capsule_leg_pity = Column(Integer, default=0, nullable=False)
+    capsule_shiny_pity = Column(Integer, default=0, nullable=False)
+    equipped_title = Column(String(64), nullable=True)
     created_at = Column(DateTime, default=func.now(), nullable=False)
 
     # Relationships

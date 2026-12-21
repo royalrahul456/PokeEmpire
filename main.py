@@ -49,7 +49,9 @@ from handlers import (
     quests,
     guilds,
     mystery_events,
-    vip
+    vip,
+    capsule,
+    titles_flex
 )
 
 # Set up logging configuration
@@ -201,6 +203,9 @@ async def register_bot_commands(bot: Bot):
         BotCommand(command="removebanword", description="✅ Unban a word"),
         BotCommand(command="banwords", description="📋 Show all banned words"),
         BotCommand(command="app", description="⚡ Open PokeEmpire Mini App"),
+        BotCommand(command="capsule", description="🎰 Open Gacha Capsules with Pity"),
+        BotCommand(command="titles", description="🎭 Manage & equip Trainer Titles"),
+        BotCommand(command="flex", description="💥 Flex your prized Pokémon card"),
         BotCommand(command="quests", description="⚔️ View Daily & Weekly Bounties"),
         BotCommand(command="guild", description="🏰 Manage Trainer Guild & Clan"),
         BotCommand(command="transferguild", description="👑 Transfer Guild Ownership (Owner/Admin)"),
@@ -671,6 +676,8 @@ async def main():
         dp.include_router(guilds.router)
         dp.include_router(mystery_events.router)
         dp.include_router(vip.router)
+        dp.include_router(capsule.router)
+        dp.include_router(titles_flex.router)
         
         # Setup Games bot
         if config.TELEGRAM_PROXY:
@@ -792,6 +799,8 @@ async def main():
         dp.include_router(guilds.router)
         dp.include_router(mystery_events.router)
         dp.include_router(vip.router)
+        dp.include_router(capsule.router)
+        dp.include_router(titles_flex.router)
 
         logger.info("Bot handlers and routers registered.")
         await register_bot_commands(bot)

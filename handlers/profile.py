@@ -1280,9 +1280,13 @@ async def cmd_profile(message: Message, db: AsyncSession):
             u_flag = format_guild_flag(getattr(user_guild, "flag", "🛡️"))
             guild_line = f"├─➩ 🏰 Guild: {u_flag} <b>{html.escape(user_guild.name)}</b> [{html.escape(user_guild.tag)}]\n"
 
+        from handlers.titles_flex import get_user_title_badge
+        eq_title = get_user_title_badge(user_db)
+
         profile_card = (
             f"╭──「 🏆 Trainer Profile 」\n"
             f"├─➩ 🏓 User: {html.escape(user_nickname)}{vip_tag}\n"
+            f"├─➩ 🏷️ Title: <code>[{html.escape(eq_title)}]</code>\n"
             f"├─➩ 🆔 ID: <code>{user_db.id}</code>\n"
             f"{guild_line}"
             f"├─➩ 🎖️ Level: <code>Lv. {lvl} ({title})</code>\n"

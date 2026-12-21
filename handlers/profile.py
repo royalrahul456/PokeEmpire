@@ -1286,7 +1286,7 @@ async def cmd_profile(message: Message, db: AsyncSession):
         profile_card = (
             f"╭──「 🏆 Trainer Profile 」\n"
             f"├─➩ 🏓 User: {html.escape(user_nickname)}{vip_tag}\n"
-            f"├─➩ 🏷️ Title: <code>[{html.escape(eq_title)}]</code>\n"
+            f"├─➩ 🏷️ Title: <b>[{html.escape(eq_title)}]</b>\n"
             f"├─➩ 🆔 ID: <code>{user_db.id}</code>\n"
             f"{guild_line}"
             f"├─➩ 🎖️ Level: <code>Lv. {lvl} ({title})</code>\n"

@@ -222,8 +222,13 @@ def markdown_to_html(text: str) -> str:
 SORTED_EMOJI_KEYS = sorted(EMOJI_MAPPING.keys(), key=lambda x: len(x), reverse=True)
 _EMOJI_REGEX = re.compile("|".join(re.escape(k) for k in SORTED_EMOJI_KEYS) + r"|🟢|🔮")
 
+_PROTECTED_HTML_SEGMENTS = re.compile(
+    r'(<code\b[^>]*>.*?</code>|<pre\b[^>]*>.*?</pre>|<[^>]+>)',
+    re.DOTALL | re.IGNORECASE,
+)
+
 def replace_emojis(text: str) -> str:
-    """Replaces standard Unicode emojis in a text string with their custom <tg-emoji> equivalent tags in a single non-nesting pass."""
+    """Replaces standard Unicode emojis in a text string with their custom <tg-emoji> equivalent tags in a single non-nesting pass, skipping <code>, <pre>, and HTML tags."""
     if not isinstance(text, str) or not text:
         return text
     
@@ -244,7 +249,11 @@ def replace_emojis(text: str) -> str:
             return f'<tg-emoji emoji-id="{eid}">{em}</tg-emoji>'
         return em
 
-    return _EMOJI_REGEX.sub(_replace_match, text)
+    parts = _PROTECTED_HTML_SEGMENTS.split(text)
+    for idx in range(0, len(parts), 2):
+        if parts[idx]:
+            parts[idx] = _EMOJI_REGEX.sub(_replace_match, parts[idx])
+    return "".join(parts)
 
 import logging
 import config

@@ -128,7 +128,7 @@ def _build_titles_view(user: User, unlocked: set) -> Tuple[str, InlineKeyboardMa
         "🎭 <b>TRAINER TITLES</b> 🎭\n"
         "◈ ────────────────────────── ◈\n"
         f"<blockquote>👤 <b>Trainer:</b> <b>{display_name}</b>\n"
-        f"🏷️ <b>Active Title:</b> <code>[{equipped_label}]</code>\n\n"
+        f"🏷️ <b>Active Title:</b> <b>[{equipped_label}]</b>\n\n"
         + "\n".join(lines)
         + "</blockquote>\n\n"
         "👇 <i>Tap an unlocked title below to equip it:</i>"
@@ -316,7 +316,7 @@ async def cmd_flex(message: Message, db: AsyncSession):
         "✨ <b>POKÉMON SHOWCASE</b> ✨\n"
         "◈ ────────────────────────── ◈\n"
         f"<blockquote>👤 <b>Trainer:</b> <b>{owner_name}</b>\n"
-        f"🏷️ <b>Title:</b> <code>[{title_badge}]</code>\n\n"
+        f"🏷️ <b>Title:</b> <b>[{title_badge}]</b>\n\n"
         f"🐉 <b>Pokémon:</b> {shiny_badge}{form_badge}<b>{pokemon.name.title()}</b> (<code>{id_str}</code>)\n"
         f"{r_emoji} <b>Rarity:</b> {r_emoji} {pokemon.rarity}\n"
         f"🎦 <b>Generation:</b> Gen {pokemon.generation}\n"

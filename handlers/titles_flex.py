@@ -9,6 +9,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+import config
 from database.models import User, Pokemon, UserPokemon, PokemonFormMedia
 from keyboards.inline import create_styled_button
 from utils.formatters import get_rarity_emoji
@@ -18,6 +19,7 @@ router = Router()
 
 # Key -> (Display Badge, Unlock Description)
 TITLE_CATALOG: List[Tuple[str, str, str]] = [
+    ("god_of_creation", "⚡ God Of Creation", "Exclusive to the Bot Owner"),
     ("rookie", "🌱 Rookie Trainer", "Default starter title"),
     ("streak_master", "🔥 Streak Master", "Reach a 7-day catch streak"),
     ("tycoon", "💰 Empire Tycoon", "Hold 100,000+ coins"),
@@ -40,10 +42,15 @@ DEFAULT_FORM_NAMES = {
 
 
 def get_user_title_badge(user: Optional[User]) -> str:
-    """Returns formatted equipped title badge or default Rookie Trainer."""
+    """Returns formatted equipped title badge; Owners default directly to God Of Creation."""
     if not user:
         return "🌱 Rookie Trainer"
-    key = getattr(user, "equipped_title", None) or "rookie"
+    is_owner = user.id in getattr(config, "OWNER_IDS", [])
+    key = getattr(user, "equipped_title", None)
+    if not key:
+        key = "god_of_creation" if is_owner else "rookie"
+    if key == "god_of_creation" and not is_owner:
+        key = "rookie"
     return TITLE_LABELS.get(key, "🌱 Rookie Trainer")
 
 
@@ -64,6 +71,8 @@ async def _get_or_create_user(db: AsyncSession, tg_user) -> User:
 
 async def _get_unlocked_title_keys(db: AsyncSession, user: User) -> set:
     unlocked = {"rookie"}
+    if user.id in getattr(config, "OWNER_IDS", []):
+        unlocked.add("god_of_creation")
 
     if (getattr(user, "best_streak", 0) or 0) >= 7 or (getattr(user, "current_streak", 0) or 0) >= 7:
         unlocked.add("streak_master")
@@ -99,9 +108,10 @@ async def _get_unlocked_title_keys(db: AsyncSession, user: User) -> set:
 
 
 def _build_titles_view(user: User, unlocked: set) -> Tuple[str, InlineKeyboardMarkup]:
-    equipped = getattr(user, "equipped_title", None) or "rookie"
+    is_owner = user.id in getattr(config, "OWNER_IDS", [])
+    equipped = getattr(user, "equipped_title", None) or ("god_of_creation" if is_owner else "rookie")
     if equipped not in unlocked:
-        equipped = "rookie"
+        equipped = "god_of_creation" if is_owner else "rookie"
 
     display_name = html.escape(user.profile_name or user.nickname or "Trainer")
     equipped_label = TITLE_LABELS.get(equipped, "🌱 Rookie Trainer")
@@ -303,12 +313,14 @@ async def cmd_flex(message: Message, db: AsyncSession):
     serial_line = f"\n🎫 <b>Serial:</b> <code>{best_copy.serial_number}</code>" if best_copy.serial_number else ""
 
     card_text = (
-        "💥 <b>TRAINER FLEX SHOWCASE!</b> 💥\n"
+        "✨ <b>POKÉMON SHOWCASE</b> ✨\n"
         "◈ ────────────────────────── ◈\n"
-        f"<blockquote>👤 <b>Owner:</b> <b>{owner_name}</b> — <code>[{title_badge}]</code>\n"
+        f"<blockquote>👤 <b>Trainer:</b> <b>{owner_name}</b>\n"
+        f"🏷️ <b>Title:</b> <code>[{title_badge}]</code>\n\n"
         f"🐉 <b>Pokémon:</b> {shiny_badge}{form_badge}<b>{pokemon.name.title()}</b> (<code>{id_str}</code>)\n"
-        f"{r_emoji} <b>Rarity:</b> {r_emoji} {pokemon.rarity} • 🎦 <b>Gen {pokemon.generation}</b>\n"
-        f"⭐ <b>Level:</b> <code>Lv. {best_copy.level}</code> | 📦 <b>Owned:</b> <code>×{copies_count}</code>"
+        f"{r_emoji} <b>Rarity:</b> {r_emoji} {pokemon.rarity}\n"
+        f"🎦 <b>Generation:</b> Gen {pokemon.generation}\n"
+        f"📦 <b>Owned Copies:</b> <code>×{copies_count}</code>"
         f"{serial_line}</blockquote>"
     )
 

@@ -25,7 +25,7 @@ CAPSULE_TIERS: Dict[str, Dict[str, Any]] = {
     "bronze": {
         "name": "Bronze Capsule",
         "emoji": "🥉",
-        "coins": 2500,
+        "coins": 5000,
         "gems": None,
         "weights": {"Common": 60, "Rare": 28, "Epic": 10, "Legendary": 1.8, "Mythical": 0.2},
         "shiny_rate": 0.05,
@@ -34,8 +34,8 @@ CAPSULE_TIERS: Dict[str, Dict[str, Any]] = {
     "gold": {
         "name": "Gold Capsule",
         "emoji": "🥇",
-        "coins": 10000,
-        "gems": 15,
+        "coins": 25000,
+        "gems": 30,
         "weights": {"Rare": 55, "Epic": 32, "Legendary": 10, "Mythical": 3},
         "shiny_rate": 0.12,
         "form_rate": 0.05,
@@ -43,8 +43,8 @@ CAPSULE_TIERS: Dict[str, Dict[str, Any]] = {
     "master": {
         "name": "Master Capsule",
         "emoji": "🟣",
-        "coins": 35000,
-        "gems": 50,
+        "coins": 75000,
+        "gems": 100,
         "weights": {"Epic": 55, "Legendary": 32, "Mythical": 13},
         "shiny_rate": 0.25,
         "form_rate": 0.15,
@@ -92,29 +92,29 @@ def _build_capsule_menu(user: User) -> Tuple[str, InlineKeyboardMarkup]:
         f"• 🌟 <b>Legendary+ Pity:</b> <code>[{leg_bar}] {leg_pity}/{LEG_PITY_MAX}</code>\n"
         f"• ✨ <b>Shiny/Form Pity:</b> <code>[{shiny_bar}] {shiny_pity}/{SHINY_PITY_MAX}</code>\n\n"
         "📦 <b>Capsule Tiers:</b>\n"
-        "• 🥉 <b>Bronze</b> — <code>2,500</code> coins <i>(5% Shiny)</i>\n"
-        "• 🥇 <b>Gold</b> — <code>10,000</code> coins / <code>15</code> 💎 <i>(12% Shiny • 5% Form)</i>\n"
-        "• 🟣 <b>Master</b> — <code>35,000</code> coins / <code>50</code> 💎 <i>(25% Shiny • 15% Form)</i></blockquote>\n\n"
+        "• 🥉 <b>Bronze</b> — <code>5,000</code> coins <i>(5% Shiny)</i>\n"
+        "• 🥇 <b>Gold</b> — <code>25,000</code> coins / <code>30</code> 💎 <i>(12% Shiny • 5% Form)</i>\n"
+        "• 🟣 <b>Master</b> — <code>75,000</code> coins / <code>100</code> 💎 <i>(25% Shiny • 15% Form)</i></blockquote>\n\n"
         "👇 <i>Select a capsule below to spin!</i>"
     )
 
     uid = user.id
     builder = InlineKeyboardBuilder()
     builder.row(
-        create_styled_button(text="🥉 Bronze x1 (2.5k)", key="shop", callback_data=f"cap_pull_{uid}_bronze_coins_1"),
-        create_styled_button(text="🥉 Bronze x5 (12.5k)", key="shop", callback_data=f"cap_pull_{uid}_bronze_coins_5"),
+        create_styled_button(text="🥉 Bronze x1 (5k)", key="shop", callback_data=f"cap_pull_{uid}_bronze_coins_1"),
+        create_styled_button(text="🥉 Bronze x5 (25k)", key="shop", callback_data=f"cap_pull_{uid}_bronze_coins_5"),
     )
     builder.row(
-        create_styled_button(text="🥇 Gold x1 (10k)", key="games", callback_data=f"cap_pull_{uid}_gold_coins_1"),
-        create_styled_button(text="🥇 Gold x1 (15💎)", key="games", callback_data=f"cap_pull_{uid}_gold_gems_1"),
+        create_styled_button(text="🥇 Gold x1 (25k)", key="games", callback_data=f"cap_pull_{uid}_gold_coins_1"),
+        create_styled_button(text="🥇 Gold x1 (30💎)", key="games", callback_data=f"cap_pull_{uid}_gold_gems_1"),
     )
     builder.row(
-        create_styled_button(text="🟣 Master x1 (35k)", key="rare", callback_data=f"cap_pull_{uid}_master_coins_1"),
-        create_styled_button(text="🟣 Master x1 (50💎)", key="rare", callback_data=f"cap_pull_{uid}_master_gems_1"),
+        create_styled_button(text="🟣 Master x1 (75k)", key="rare", callback_data=f"cap_pull_{uid}_master_coins_1"),
+        create_styled_button(text="🟣 Master x1 (100💎)", key="rare", callback_data=f"cap_pull_{uid}_master_gems_1"),
     )
     builder.row(
-        create_styled_button(text="🔥 Master x5 (175k)", key="rare", callback_data=f"cap_pull_{uid}_master_coins_5"),
-        create_styled_button(text="💎 Master x5 (250💎)", key="rare", callback_data=f"cap_pull_{uid}_master_gems_5"),
+        create_styled_button(text="🔥 Master x5 (375k)", key="rare", callback_data=f"cap_pull_{uid}_master_coins_5"),
+        create_styled_button(text="💎 Master x5 (500💎)", key="rare", callback_data=f"cap_pull_{uid}_master_gems_5"),
     )
     return text, builder.as_markup()
 

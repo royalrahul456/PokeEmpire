@@ -5,13 +5,12 @@ import React, { useState } from "react";
 import { typeLight } from "./Prism";
 import { PlayerProfile, PokemonItem } from "@/types";
 import { getTelegramWebApp, triggerTelegramHaptic } from "@/lib/telegram";
-import { apiFetch } from "@/lib/api";
+import { ArtGallery } from "./ArtGallery";
+import {FormArt} from "./FormArt";
 import { displayName as formatDisplayName } from "@/lib/text";
 import {
-  Sparkles,
   ChevronRight,
   Crown,
-  Gem,
   CheckCircle2,
   CreditCard,
   Tag,
@@ -36,87 +35,6 @@ interface ProfileTabProps {
   roster: PokemonItem[];
   onRefreshPlayer: () => Promise<void>;
 }
-
-interface CustomArtItem {
-  id: number;
-  pokemonId: number;
-  name: string;
-  formName: string;
-  formBadge: string;
-  gemCost: number;
-  imageUrl: string;
-  boost: string;
-  rarity: "Epic" | "Legendary" | "Mythical";
-}
-
-const PREMIUM_ART_ITEMS: CustomArtItem[] = [
-  {
-    id: 1,
-    pokemonId: 6,
-    name: "Charizard",
-    formName: "AMV Special Art",
-    formBadge: "🎬 AMV Form",
-    gemCost: 150,
-    imageUrl: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/6.png",
-    boost: "+20% Special Fire ATK",
-    rarity: "Epic",
-  },
-  {
-    id: 2,
-    pokemonId: 94,
-    name: "Gengar",
-    formName: "Dynamax Shadow",
-    formBadge: "⚡ Dynamax (Dmax)",
-    gemCost: 200,
-    imageUrl: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/94.png",
-    boost: "+25% Max HP in Arena",
-    rarity: "Epic",
-  },
-  {
-    id: 3,
-    pokemonId: 9,
-    name: "Blastoise",
-    formName: "Gigantamax Artillery",
-    formBadge: "💥 Gigantamax (Gmax)",
-    gemCost: 250,
-    imageUrl: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/9.png",
-    boost: "+30% Hydro Shield DEF",
-    rarity: "Legendary",
-  },
-  {
-    id: 4,
-    pokemonId: 448,
-    name: "Lucario",
-    formName: "Z-Move Aura Strike",
-    formBadge: "🌀 Z-Move Strike",
-    gemCost: 300,
-    imageUrl: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/448.png",
-    boost: "Guaranteed Critical Aura",
-    rarity: "Legendary",
-  },
-  {
-    id: 5,
-    pokemonId: 150,
-    name: "Mewtwo",
-    formName: "Terastal Psystrike",
-    formBadge: "🔮 Terastal Crystal",
-    gemCost: 450,
-    imageUrl: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/150.png",
-    boost: "Dual Psychic/Electric Blast",
-    rarity: "Mythical",
-  },
-  {
-    id: 6,
-    pokemonId: 384,
-    name: "Shiny Rayquaza",
-    formName: "Ascended Primal Art",
-    formBadge: "👑 Mythic Shiny",
-    gemCost: 500,
-    imageUrl: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/shiny/384.png",
-    boost: "Delta Stream +35% All Stats",
-    rarity: "Mythical",
-  },
-];
 
 interface VipPlan {
   id: string;
@@ -209,8 +127,6 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   const style = useStyle(player, roster);
   const { theme, setTheme } = useTheme();
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [isProcessing, setIsProcessing] = useState<string | null>(null);
-  const [successItem, setSuccessItem] = useState<{ title: string; subtitle: string } | null>(null);
 
   // Custom Pokémon Tag state (Default: Pokémon Master)
   const userTag=style.tag;
@@ -260,43 +176,6 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
     showToast("📋 Referral link copied! Opening Telegram share...");
   };
 
-  // Buy Pokemon Art directly with PokeGems
-  const handleBuyArt = async (art: CustomArtItem) => {
-    triggerTelegramHaptic("medium");
-    const currentGems = player?.gems ?? 0;
-    if (currentGems < art.gemCost) {
-      showToast(`⚠️ You need 💎 ${art.gemCost} PokeGems. Upgrade your VIP or earn gems!`);
-      return;
-    }
-
-    setIsProcessing(`art-${art.id}`);
-    try {
-      const res = await apiFetch("/api/shop/buy-art", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          itemId: String(art.id),
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        showToast(`❌ ${data.error || "Purchase failed"}`);
-      } else {
-        triggerTelegramHaptic("success");
-        setSuccessItem({
-          title: `Unlocked ${art.name} (${art.formName})!`,
-          subtitle: `Added to your collection with ${art.boost}. Remaining: 💎 ${data.remainingGems}`,
-        });
-        await onRefreshPlayer();
-      }
-    } catch {
-      showToast("❌ Network error. Please try again.");
-    } finally {
-      setIsProcessing(null);
-    }
-  };
-
   // Direct VIP Purchase (Cash / INR / UPI / Telegram Stars only - NOT PokeGems)
   const handleBuyVip = (plan: VipPlan) => {
     triggerTelegramHaptic("heavy");
@@ -331,37 +210,6 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         </div>
       )}
 
-      {/* Celebratory Purchase Modal */}
-      {successItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fade-in">
-          <div className="liquid-glass-accent w-full max-w-sm rounded-2xl p-6 text-center space-y-4 border border-amber-400/50 relative overflow-hidden shadow-2xl">
-            <div className="w-16 h-16 mx-auto rounded-full bg-amber-400/20 text-amber-400 flex items-center justify-center shadow-lg">
-              <Sparkles className="w-8 h-8" />
-            </div>
-            <div>
-              <h3 className="font-bold text-lg text-slate-900 dark:text-white">
-                {successItem.title}
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
-                {successItem.subtitle}
-              </p>
-            </div>
-            <button
-              onClick={() => {
-                triggerTelegramHaptic("light");
-                setSuccessItem(null);
-              }}
-              className="btn-gold w-full py-3 rounded-xl text-xs font-black uppercase tracking-wider"
-            >
-              Claim & Continue
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ============================================================== */}
-      {/* 🏷️ SET TAG MODAL                                              */}
-      {/* ============================================================== */}
       {isTagModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fade-in">
           <div className="liquid-glass-accent w-full max-w-sm max-h-[85dvh] overflow-y-auto rounded-2xl p-5 space-y-4 border border-white/10 relative shadow-2xl">
@@ -430,7 +278,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         <div className="profile-cover">
           <span>Trainer ID</span>
           <strong>#{player?.id}</strong>
-          {style.partner&&<span className="favorite"><Image unoptimized width={82} height={82} alt="" src={style.partner.image_url}/>{style.partner.nickname||style.partner.name}</span>}
+          {style.partner&&<span className="favorite">{style.partner.form_media?<FormArt key={style.partner.form_media.src} media={style.partner.form_media}/>:<Image unoptimized width={82} height={82} alt="" src={style.partner.image_url}/>}{style.partner.nickname||style.partner.name}</span>}
         </div>
         <div className="profile-summary">
           <div className="profile-medallion"><Avatar name={displayName} src={player?.avatar_url} />
@@ -501,117 +349,8 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
       </div>
 
       {/* ============================================================== */}
-      {/* 4. PREMIUM POKEGEMS ART STORE (Direct Pokémon Art with Gems)   */}
-      {/* ============================================================== */}
-      <div className="space-y-3 pt-3 animate-slide-up delay-350">
-        <div className="flex items-center justify-between px-1">
-          <div className="flex items-center space-x-2">
-            <span className="p-1 rounded-lg bg-sky-500/15 text-sky-400 animate-pulse">
-              <Gem className="w-4 h-4" />
-            </span>
-            <div>
-              <h3 className="font-black text-xs uppercase tracking-wider text-slate-900 dark:text-white">
-                Premium PokéGems Store
-              </h3>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                Directly buy rare alternate art & custom forms with PokéGems
-              </p>
-            </div>
-          </div>
+      <ArtGallery gems={userGems} roster={roster} refresh={onRefreshPlayer}/>
 
-          {/* User Gems Badge */}
-          <div className="liquid-glass-pill px-3 py-1 rounded-xl flex items-center space-x-1.5 border border-sky-400/30 hover:scale-105 transition-transform">
-            <span className="text-xs animate-bounce">💎</span>
-            <span className="font-mono font-black text-xs text-sky-500 dark:text-sky-300">
-              {userGems.toLocaleString()}
-            </span>
-          </div>
-        </div>
-
-        {/* 2-Column Art Cards Grid */}
-        <div className="grid grid-cols-2 gap-3">
-          {PREMIUM_ART_ITEMS.map((item) => {
-            const isBuying = isProcessing === `art-${item.id}`;
-            return (
-              <div
-                key={item.id}
-                data-glass="true"
-                className="liquid-glass glass-sheen rounded-[24px] p-3.5 flex flex-col justify-between space-y-3 shadow-lg relative overflow-hidden group hover:-translate-y-1.5 hover:shadow-violet-500/20 hover:shadow-xl transition-all duration-300"
-              >
-                {/* Top Badge */}
-                <div className="flex justify-between items-start">
-                  <span
-                    className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full text-white shadow-sm border-t border-white/30 truncate max-w-[110px]"
-                    style={{
-                      background:
-                        item.id === 1
-                          ? "#ea580c"
-                          : item.id === 2
-                          ? "#7c3aed"
-                          : item.id === 3
-                          ? "#0284c7"
-                          : item.id === 4
-                          ? "#0ea5e9"
-                          : item.id === 5
-                          ? "#d946ef"
-                          : "#10b981",
-                    }}
-                  >
-                    {item.formBadge}
-                  </span>
-                  <span className="text-[9px] font-mono font-bold text-slate-400">
-                    #{item.pokemonId}
-                  </span>
-                </div>
-
-                {/* Pokemon Sprite with ambient glow and levitation */}
-                <div className="w-24 h-24 mx-auto relative flex items-center justify-center my-1">
-                  <div className="absolute inset-0 rounded-full bg-violet-500/15 blur-xl group-hover:bg-violet-500/30 animate-pulse transition-colors" />
-                  <Image unoptimized width={96} height={96}
-                    src={item.imageUrl}
-                    alt={item.name}
-                    className="w-full h-full object-contain filter drop-shadow-xl animate-float-shadow group-hover:scale-115 transition-transform duration-300 relative z-10"
-                  />
-                </div>
-
-                {/* Details */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-black text-xs text-slate-900 dark:text-white truncate">
-                      {item.name}
-                    </h4>
-                    <span className="text-[9px] font-bold text-amber-500">
-                      {item.rarity}
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1">
-                    {item.boost}
-                  </p>
-                </div>
-
-                {/* Direct Buy Button with PokeGems */}
-                <button
-                  onClick={() => handleBuyArt(item)}
-                  disabled={isBuying}
-                  className="btn-violet w-full py-2 rounded-xl text-xs font-black flex items-center justify-center space-x-1.5 shadow-md shadow-violet-500/25 active:scale-95 disabled:opacity-60 transition-transform"
-                >
-                  {isBuying ? (
-                    <span className="animate-spin text-xs">⏳</span>
-                  ) : (
-                    <>
-                      <span>💎</span>
-                      <span>{item.gemCost}</span>
-                      <span className="font-normal text-[10px] opacity-90">Buy Art</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* ============================================================== */}
       {/* 5. DIRECT VIP MEMBERSHIP (Real ₹ / INR / Stars - NOT GEMS)    */}
       {/* ============================================================== */}
       <div className="space-y-3 pt-3">

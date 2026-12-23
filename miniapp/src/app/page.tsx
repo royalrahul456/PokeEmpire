@@ -558,7 +558,7 @@ export default function PokeEmpireMiniApp() {
         )}
 
         {!collectionOpen && activeTab === "profile" && (
-          <ProfileTab onCollection={()=>openCollection()} player={player} roster={roster} onRefreshPlayer={refreshPlayer} />
+          <ProfileTab onCollection={()=>openCollection()} player={player} roster={roster} onRefreshPlayer={async()=>{await Promise.all([refreshPlayer(),loadUserData()]);}} />
         )}
       </main>
 

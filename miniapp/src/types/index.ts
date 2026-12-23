@@ -39,6 +39,7 @@ export interface PlayerProfile {
 }
 
 export interface PokemonItem {
+  form_media?: {src:string;kind:"photo"|"video"};
   id: number;
   raw_id?: string;
   pokemon_id: number;

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { recordTransaction } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
-import { getArtCatalogItem } from "@/lib/catalog";
+import {artSql,dailyArt,type ArtRow} from "@/lib/dailyArt";
 import { withTransaction } from "@/lib/db";
 import { sendTelegramMessage } from "@/lib/notify";
 import { escapeHtml } from "@/lib/text";
@@ -19,13 +19,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const item = getArtCatalogItem(body.itemId ?? body.item_id ?? body.id);
-  if (!item) {
-    return NextResponse.json({ error: "Invalid custom art catalog item" }, { status: 400 });
-  }
-
+  const id=body?.itemId ?? body?.item_id ?? body?.id;
+  if(typeof id!=="string")return NextResponse.json({error:"Select a current artwork."},{status:400});
   try {
     const result = await withTransaction(async (client) => {
+      await client.query("SELECT id FROM users WHERE id=$1 FOR UPDATE",[auth.userId]);
+      const catalog=await client.query<ArtRow>(artSql);
+      const item=dailyArt(catalog.rows).items.find(offer=>offer.id===id);
+      if(!item)return {ok:false as const,status:409,error:"The gallery changed. Please choose from today’s art."};
+      const owned=await client.query("SELECT 1 FROM user_pokemon WHERE user_id=$1 AND pokemon_id=$2 AND form_index=$3 LIMIT 1",[auth.userId,item.pokemonId,item.formIndex]);
+      if(owned.rows.length)return {ok:false as const,status:409,error:"You already have this form."};
       const deduct = await client.query<{ poke_gems: number }>(
         `UPDATE users
          SET poke_gems = COALESCE(poke_gems, 0) - $1
@@ -51,13 +54,13 @@ export async function POST(req: NextRequest) {
         };
       }
 
-      const isShiny = item.id === "6";
+      const isShiny = item.formIndex === 6;
       await client.query(
         `INSERT INTO user_pokemon (
            user_id, pokemon_id, nickname, is_shiny, is_amv, form_index,
            level, xp, iv_hp, iv_atk, iv_def, iv_spd, caught_at
          )
-         VALUES ($1, $2, $3, $4, TRUE, $5, 50, 0, 31, 31, 31, 31, (NOW() AT TIME ZONE 'UTC'))`,
+         VALUES ($1, $2, $3, $4, ($5::integer = 1), $5, 50, 0, 31, 31, 31, 31, (NOW() AT TIME ZONE 'UTC'))`,
         [auth.userId, item.pokemonId, `${item.name} (${item.formName})`, isShiny, item.formIndex]
       );
 
@@ -70,7 +73,7 @@ export async function POST(req: NextRequest) {
       );
 
       return {
-        ok: true as const,
+        ok: true as const, item,
         remainingGems: Number(deduct.rows[0].poke_gems),
       };
     });
@@ -86,6 +89,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const {item}=result;
     void sendTelegramMessage(
       auth.userId,
       `🎨 <b>Custom Art Unlocked!</b>\nPokémon: <b>${escapeHtml(item.name)}</b> (${escapeHtml(item.formName)})\nCost: 💎 ${item.gemCost} PokeGems\nRemaining: 💎 ${result.remainingGems}`

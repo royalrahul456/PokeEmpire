@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import type { PokemonItem } from "@/types";
 import { Emblem } from "./TrainerUI";
+import { FormArt } from "./FormArt";
 import { Artwork } from "./Artwork";
 import { tilt, typeLight } from "./Prism";
 
@@ -38,6 +39,9 @@ export function ElementBadge({ type }: { type: string }) {
 
 function CollectionPortrait({ item }: { item: PokemonItem }) {
   const [failed, setFailed] = useState("");
+  if(item.form_media)return <span className="collection-portrait">
+    <FormArt key={item.form_media.src} media={item.form_media} fallback={<ElementBadge type={item.types[0]??"normal"}/>}/>
+  </span>;
   if (!item.image_url || item.image_url === failed) {
     return <ElementBadge type={item.types[0] ?? "normal"} />;
   }

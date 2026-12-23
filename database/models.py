@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, BigInteger, String, Boolean, DateTime, ForeignKey, func, Text
+from sqlalchemy import Column, Integer, BigInteger, String, Boolean, DateTime, ForeignKey, func, Text, LargeBinary
 from sqlalchemy.orm import relationship
 from database.database import Base
 
@@ -145,6 +145,16 @@ class PokemonFormMedia(Base):
     pokemon_id = Column(Integer, ForeignKey("pokemon.id", ondelete="CASCADE"), primary_key=True)
     form_index = Column(Integer, primary_key=True)
     media_value = Column(String(255), nullable=False)
+
+
+class PokemonArtPreview(Base):
+    __tablename__ = "pokemon_art_previews"
+
+    pokemon_id = Column(Integer, ForeignKey("pokemon.id", ondelete="CASCADE"), primary_key=True)
+    form_index = Column(Integer, primary_key=True)
+    media_value = Column(String(255), nullable=False)
+    image = Column(LargeBinary, nullable=False)
+    is_poster = Column(Boolean, nullable=False)
 
 
 class PvpBattle(Base):

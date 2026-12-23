@@ -61,3 +61,6 @@ body:has(.art-dialog[open]) {overflow:hidden}
   [data-motion=true] .form-art[data-ready=false]:empty {background:linear-gradient(110deg,transparent 32%,#fff2,transparent 68%) 0 0/300% 100%;animation:pe-shine 1.8s linear infinite}
   @media(hover:hover){[data-motion=true] .art-tile:hover .form-art {transform:scale(1.05)}}
 }
+
+.art-failure {display:grid;justify-items:center;gap:12px;max-width:100%;padding:8px;text-align:center;font-size:13px;line-height:1.25;color:white}
+.art-tile .art-failure{font-size:11px}

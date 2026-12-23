@@ -44,7 +44,7 @@ export function dailyArt(rows:ArtRow[],now=Date.now()){
     if(!source||!costs[formIndex])continue;
     const offers=bySpecies.get(pokemonId)??[];
     offers.push({...source.media,pokemonId,formIndex,name:r.name,rarity:r.rarity,
-      formName:names[formIndex],gemCost:costs[formIndex],
+      formName:formIndex===1&&source.media.kind==="photo"?"Art":names[formIndex],gemCost:costs[formIndex],
       id:[day,pokemonId,formIndex,costs[formIndex],source.version].join("-")});
     bySpecies.set(pokemonId,offers);
   }

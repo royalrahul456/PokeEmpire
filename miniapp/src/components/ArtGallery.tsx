@@ -97,7 +97,7 @@ export function ArtGallery({gems,roster,refresh}:Props){
       onCancel={e=>{e.preventDefault();if(!busy)select(undefined);}}>
       <button className="art-close" disabled={busy} aria-label="Close preview" onClick={()=>select(undefined)}><X size={20}/></button>
       <div className="art-stage" data-unlocked={paid!==undefined}>
-        <FormArt media={selected} preview onReady={()=>setReady(true)}/>
+        <FormArt key={selected.id} media={selected} preview onReady={()=>setReady(true)}/>
       </div>
       <div className="art-copy">
         <small>{selected.formName} · {selected.rarity} · Lv. 50</small>

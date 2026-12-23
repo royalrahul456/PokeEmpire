@@ -1699,7 +1699,8 @@ async def on_poke_media_received(message: Message, db: AsyncSession):
         media_prefix = "animation:"
         media_value = message.animation.file_id
     elif message.document:
-        media_prefix = "video:"
+        mime = message.document.mime_type or ""
+        media_prefix = "photo:" if mime.startswith("image/") else "video:"
         media_value = message.document.file_id
 
     if not media_value:
@@ -1745,6 +1746,9 @@ async def on_poke_media_received(message: Message, db: AsyncSession):
 
     await db.commit()
 
+    if form_index > 0:
+        await save_art_preview(message, db, pokemon_id, form_index, db_media_value)
+
     by_user = f"@{message.from_user.username}" if message.from_user.username else message.from_user.first_name
     if form_index > 0:
         await post_media_update_to_channel(message.bot, pokemon, form_index, db_media_value, by_user, db)
@@ -1758,6 +1762,43 @@ async def on_poke_media_received(message: Message, db: AsyncSession):
         f"📢 Announcement sent to {config.UPDATES_CHANNEL}!</blockquote>",
         parse_mode="HTML"
     )
+
+
+async def save_art_preview(message: Message, db: AsyncSession, pokemon_id: int, form_index: int, media_value: str):
+    """Keep a bounded copy of the uploaded photo or Telegram-generated video poster."""
+    import logging
+    from sqlalchemy.dialects.postgresql import insert
+    from database.models import PokemonArtPreview
+
+    poster = not media_value.startswith("photo:")
+    source = message.video or message.animation or message.document
+    if poster:
+        source = getattr(source, "thumbnail", None)
+    elif message.photo:
+        source = message.photo[-1]
+    limit = 4 * 1024 * 1024
+    if not source or not source.file_size or source.file_size > limit:
+        return
+    try:
+        stream = await asyncio.wait_for(message.bot.download(source), timeout=12)
+        if stream is None:
+            return
+        with stream:
+            stream.seek(0)
+            image = stream.read(limit + 1)
+        if not image or len(image) > limit:
+            return
+        values = dict(media_value=media_value, image=image, is_poster=poster)
+        # The original upload is already committed. A cache miss must not undo it.
+        stmt = insert(PokemonArtPreview).values(pokemon_id=pokemon_id, form_index=form_index, **values)
+        async with db.begin_nested():
+            await db.execute(stmt.on_conflict_do_update(
+                index_elements=["pokemon_id", "form_index"], set_=values
+            ))
+        await db.commit()
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Art preview unavailable for %s.%s (%s)",
+                                            pokemon_id, form_index, type(exc).__name__)
 
 
 async def get_media_list_text(db: AsyncSession) -> str:

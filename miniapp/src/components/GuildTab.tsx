@@ -180,7 +180,7 @@ export const GuildTab: React.FC<GuildTabProps> = ({ player, onRefreshPlayer }) =
       const {res,data}=await withDeadline(async signal=>{
         const res=await apiFetch("/api/guild/set-flag", {
           method:"POST",signal,headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({guildId:myGuild.id,flag:flagId}),
+          body:JSON.stringify({flag:flagId}),
         });
         return {res,data:await res.json()};
       });

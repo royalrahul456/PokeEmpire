@@ -9,19 +9,14 @@ export async function POST(req: NextRequest) {
   const auth = await requireUser(req);
   if (!auth.ok) return auth.response;
 
-  let body: { guildId?: number | string; guild_id?: number | string; flag?: string };
+  let body: { flag?: unknown } | null;
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const gId = Number(body?.guildId ?? body?.guild_id);
-  if (!Number.isSafeInteger(gId) || gId <= 0) {
-    return NextResponse.json({ error: "Invalid guildId" }, { status: 400 });
-  }
-
-  const flagVal = findCrest(String(body.flag || ""))?.id;
+  const flagVal = typeof body?.flag === "string" ? findCrest(body.flag)?.id : undefined;
   if (!flagVal) {
     return NextResponse.json(
       { error: "Invalid guild flag value." },
@@ -30,13 +25,17 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    // Check the current owner in the write itself, even if ownership has just changed.
+    // Match /guild/my using the authenticated membership. Keep bigint IDs in SQL
+    // and check ownership in the same statement, including for older clients.
     const [saved] = await queryDb<{ flag: string }>(
-      "UPDATE guilds SET flag = $1 WHERE id = $2 AND owner_id = $3 RETURNING flag",
-      [flagVal, gId, auth.userId]
+      `UPDATE guilds AS g SET flag = $1
+       WHERE g.owner_id = $2
+         AND g.id = (SELECT gm.guild_id FROM guild_members AS gm WHERE gm.user_id = $2)
+       RETURNING g.flag`,
+      [flagVal, auth.userId]
     );
     if (!saved) {
-      return NextResponse.json({ error: "Only the current guild owner can change the logo." }, { status: 403 });
+      return NextResponse.json({ error: "Only the current guild owner can change the logo. Reopen Guild to refresh your membership." }, { status: 403 });
     }
     return NextResponse.json({
       success: true,

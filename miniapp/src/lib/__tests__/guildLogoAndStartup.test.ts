@@ -7,8 +7,8 @@ import {queryDb} from "@/lib/db";
 vi.mock("@/lib/auth",()=>({requireUser:async()=>({ok:true,userId:42})}));
 vi.mock("@/lib/db",()=>({queryDb:vi.fn()}));
 
-const change=(flag:string)=>POST(new NextRequest("https://example.org/api/guild/set-flag",{
-  method:"POST", body:JSON.stringify({guildId:7,flag}),
+const change=(flag:unknown,legacy:Record<string,unknown>={})=>POST(new NextRequest("https://example.org/api/guild/set-flag",{
+  method:"POST", body:JSON.stringify({...legacy,flag}),
 }));
 
 afterEach(()=>{vi.clearAllMocks();vi.useRealTimers();});
@@ -17,10 +17,17 @@ describe("guild logo",()=>{
   it("saves by authenticated owner ID without relying on the member role",async()=>{
     vi.mocked(queryDb).mockResolvedValueOnce([{flag:"phoenix"}]);
     const response=await change("phoenix");
-    expect(queryDb).toHaveBeenCalledWith(expect.stringMatching(/WHERE id = \$2 AND owner_id = \$3 RETURNING flag/),["phoenix",7,42]);
+    expect(queryDb).toHaveBeenCalledWith(expect.stringMatching(/g\.owner_id = \$2\s+AND g\.id = \(SELECT gm\.guild_id FROM guild_members AS gm WHERE gm\.user_id = \$2\)/),["phoenix",42]);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({success:true,flag:"phoenix"});
   });
+  it.each([{guildId:null},{guildId:0},{guild_id:"9223372036854775807"},{guildId:777}])(
+    "resolves membership server-side despite legacy input %j",async legacy=>{
+      vi.mocked(queryDb).mockResolvedValueOnce([{flag:"shield"}]);
+      expect((await change("shield",legacy)).status).toBe(200);
+      expect(queryDb).toHaveBeenCalledWith(expect.any(String),["shield",42]);
+    }
+  );
   it("rejects non-owners or a concurrent transfer",async()=>{
     vi.mocked(queryDb).mockResolvedValueOnce([]);
     expect((await change("shield")).status).toBe(403);

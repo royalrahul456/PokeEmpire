@@ -16,8 +16,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const gId = Number(body.guildId ?? body.guild_id);
-  if (!Number.isInteger(gId) || gId <= 0) {
+  const gId = Number(body?.guildId ?? body?.guild_id);
+  if (!Number.isSafeInteger(gId) || gId <= 0) {
     return NextResponse.json({ error: "Invalid guildId" }, { status: 400 });
   }
 
@@ -30,24 +30,18 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const checkRole = await queryDb<{ role: string }>(
-      `SELECT role FROM guild_members WHERE user_id = $1 AND guild_id = $2 LIMIT 1`,
-      [auth.userId, gId]
+    // Check the current owner in the write itself, even if ownership has just changed.
+    const [saved] = await queryDb<{ flag: string }>(
+      "UPDATE guilds SET flag = $1 WHERE id = $2 AND owner_id = $3 RETURNING flag",
+      [flagVal, gId, auth.userId]
     );
-
-    if (!checkRole || checkRole.length === 0 || checkRole[0].role !== "leader") {
-      return NextResponse.json(
-        { error: "Only the Guild Leader can set or change the official animated flag." },
-        { status: 403 }
-      );
+    if (!saved) {
+      return NextResponse.json({ error: "Only the current guild owner can change the logo." }, { status: 403 });
     }
-
-    await queryDb(`UPDATE guilds SET flag = $1 WHERE id = $2`, [flagVal, gId]);
-
     return NextResponse.json({
       success: true,
-      message: "Guild animated flag updated successfully!",
-      flag: flagVal,
+      message: "Guild logo updated",
+      flag: saved.flag,
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Database unavailable";

@@ -20,6 +20,7 @@ import { BattleTab } from "@/components/BattleTab";
 import { GuildTab } from "@/components/GuildTab";
 import { LeaderboardTab } from "@/components/LeaderboardTab";
 import { ProfileTab } from "@/components/ProfileTab";
+import { withDeadline } from "@/lib/requestDeadline";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { TrainerShell } from "@/components/TrainerShell";
 import { apiFetch, AuthBlockReason } from "@/lib/api";
@@ -37,6 +38,7 @@ export default function PokeEmpireMiniApp() {
   const [quests, setQuests] = useState<BotQuest[]>([]);
   const [roster, setRoster] = useState<PokemonItem[]>([]);
   const [battle, setBattle] = useState<PvpDuelSession | null>(null);
+  const [stage,setStage]=useState<"connect"|"profile"|"sync">("connect");
   const [loading, setLoading] = useState(true);
   const [serverError, setServerError] = useState(false);
   const [notRegistered, setNotRegistered] = useState(false);
@@ -67,9 +69,11 @@ export default function PokeEmpireMiniApp() {
   // Load User Pokemon Roster
   const loadUserData = useCallback(async () => {
     try {
-      const res = await apiFetch(`/api/pokemon`);
-      if (!res.ok) throw new Error("Collection unavailable");
-      const data = await res.json();
+      const data=await withDeadline(async signal=>{
+        const res=await apiFetch("/api/pokemon",{signal});
+        if(!res.ok)throw new Error("Collection unavailable");
+        return res.json();
+      });
       if (!Array.isArray(data.roster)) throw new Error("Invalid collection");
       setRoster(data.roster);
       setRosterError(false);
@@ -81,12 +85,11 @@ export default function PokeEmpireMiniApp() {
 
   const refreshPlayer = useCallback(async () => {
     try {
-      const res = await apiFetch(`/api/player`);
-      if (!res.ok) {
-        if (res.status >= 500) setServerError(true);
-        return;
-      }
-      const data = await res.json();
+      const data=await withDeadline(async signal=>{
+        const res = await apiFetch("/api/player",{signal});
+        if (!res.ok) throw new Error("Trainer unavailable");
+        return res.json();
+      });
       if (data.player) {
         setServerError(false);
         setPlayer(data.player);
@@ -103,44 +106,37 @@ export default function PokeEmpireMiniApp() {
     setLoading(true);
     setServerError(false);
     setNotRegistered(false);
+    setStage("connect");
     const tg = getTelegramWebApp();
-
-    let initData = "";
+    const initData = tg?.initData || "";
     if (tg) {
       try {
-        tg.expand();
         tg.ready();
-        initData = tg.initData || "";
+        tg.expand();
       } catch (e) {
         console.warn("Telegram SDK initialization note:", e);
       }
     }
 
+    let release:ReturnType<typeof setTimeout>|undefined;
     try {
-      const authRes = await apiFetch("/api/auth/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ init_data: initData }),
-      });
-
-      if (!authRes.ok) {
-        if (authRes.status === 404) {
-          try {
-            const errData = (await authRes.json()) as { error?: string };
-            if (errData?.error === "not_registered") {
-              setNotRegistered(true);
-              return;
-            }
-          } catch {
-            // ignore
-          }
-        }
-        setServerError(true);
+      const {status,ok,authData}=await withDeadline(async signal=>{
+        const res=await apiFetch("/api/auth/verify", {
+          method:"POST", signal, headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({init_data:initData}),
+        });
+        setStage("profile");
+        return {status:res.status,ok:res.ok,authData:await res.json()};
+      },15000);
+      if(!ok){
+        if(status===404 && authData?.error==="not_registered") setNotRegistered(true);
+        else setServerError(true);
         return;
       }
-
-      const authData = await authRes.json();
-      if (authData.player) {
+      if (authData?.player) {
+        setStage("sync");
+        // Once authenticated, slow background data must not hold the splash open.
+        release=setTimeout(()=>setLoading(false),4000);
         setPlayer(authData.player);
         await Promise.all([loadUserData(), refreshPlayer()]);
 
@@ -169,6 +165,7 @@ export default function PokeEmpireMiniApp() {
       console.error("Auth verify error:", err);
       setServerError(true);
     } finally {
+      clearTimeout(release);
       setLoading(false);
     }
   }, [loadUserData, refreshPlayer]);
@@ -488,7 +485,7 @@ export default function PokeEmpireMiniApp() {
     );
   }
 
-  if (loading) return <LoadingScreen />;
+  if (loading) return <LoadingScreen stage={stage} />;
 
   if (!player) {
     const needsTelegram = notRegistered || !getTelegramWebApp()?.initData;

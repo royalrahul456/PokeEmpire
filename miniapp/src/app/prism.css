@@ -1,30 +1,53 @@
 .empire-launch {
-  min-height:100vh;min-height:100dvh;display:grid;justify-items:center;align-content:center;
-  gap:14px;text-align:center;padding:24px;color:#123564;
-  background:radial-gradient(ellipse at 50% 38%,#fff 2%,transparent 56%),
-    linear-gradient(145deg,#a0d6ff,#eefaff 56%,#ffe6ac)
+  box-sizing:border-box;align-self:stretch;width:100%;max-width:none;
+  min-height:100vh;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);
+  justify-items:center;align-content:center;position:relative;isolation:isolate;
+  overflow:hidden;gap:12px;text-align:center;color:#123564;
+  padding:calc(38px + env(safe-area-inset-top,0px)) 18px calc(38px + env(safe-area-inset-bottom,0px));
+  background:radial-gradient(ellipse at 50% 45%,#f8fdffef,transparent 65%),
+    linear-gradient(155deg,#9cdbffe6,#eaf9ffcc 56%,#ffdfadd9),url('/starlight.webp') center/cover no-repeat #c5e7fa
 }
 .dark .empire-launch {
-  color:#eaf6ff;background:radial-gradient(circle at 50% 40%,#1159bf80,transparent 44%),
-    linear-gradient(#04112bb3,#050c20ed),url('/starlight.webp') center/cover
+  color:#f3f9ff;background:radial-gradient(ellipse at 50% 42%,#154dd14d,transparent 52%),
+    linear-gradient(#040e2885,#04102c80 34%,#050d24cc 65%,#03091be6),url('/starlight.webp') center/cover no-repeat #07122d
 }
 .launch-orbit {
-  width:160px;aspect-ratio:1;display:grid;place-items:center;position:relative;border-radius:50%;
-  background:linear-gradient(135deg,#ffffff50,#68baff14);box-shadow:inset 0 1px #fffe,0 8px 60px #349dff4d
+  width:clamp(108px,min(39vw,24vh),168px);aspect-ratio:1;display:grid;place-items:center;
+  position:relative;border-radius:50%;margin-bottom:20px;
+  background:linear-gradient(135deg,#ffefb2,#ffcf60 21%,#ffffff66 50%,#61d6ff 80%,#fff);
+  box-shadow:0 0 0 7px #ffffff16,0 0 0 8px #c3eeff73,0 12px 55px #1477fd77,0 0 78px #439fff55
 }
-.launch-orbit img {width:100px;height:100px;object-fit:contain;filter:drop-shadow(0 7px 9px #00339844)}
+.launch-orbit img {display:block;width:97%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:50%;clip-path:circle(49%);background:#080818}
+.launch-stars {position:absolute;inset:0;pointer-events:none;z-index:-1}
+.launch-stars i {position:absolute;width:13px;height:13px;background:#fff;
+  clip-path:polygon(50% 0,60% 39%,100% 50%,60% 61%,50% 100%,40% 61%,0 50%,40% 39%)}
+.launch-stars i:nth-child(1){top:21%;left:24%}
+.launch-stars i:nth-child(2){top:28%;right:17%;scale:.6;animation-delay:-1s}
+.launch-stars i:nth-child(3){top:52%;left:12%;scale:.75;animation-delay:-2s}
+.launch-stars i:nth-child(4){top:57%;right:16%;scale:.85;animation-delay:-.7s}
+.launch-stars i:nth-child(5){top:78%;left:32%;scale:.6;animation-delay:-1.6s}
+@keyframes pe-twinkle {to{opacity:.18;transform:scale(.55) rotate(35deg)}}
+@media(prefers-reduced-motion:no-preference){
+  .empire-launch[data-motion=true] .launch-stars i {animation-name:pe-twinkle;animation-duration:2.4s;animation-iteration-count:infinite;animation-direction:alternate}
+}
 .launch-orbit::before,.launch-orbit::after,.profile-id .profile-medallion::before {
   content:"";position:absolute;inset:-6px;padding:2px;border-radius:50%;pointer-events:none;
   background:conic-gradient(from 24deg,transparent 12%,#54daff 30%,white 32%,transparent 33% 66%,#ffcc59 83%,transparent 84%);
   mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude
 }
-.launch-orbit::after {inset:-14px;opacity:.6;rotate:120deg;padding:1px}
-.empire-launch h1 {font-weight:850;letter-spacing:-.05em;font-size:36px;margin-top:10px}
+.launch-orbit::after {inset:-19px;opacity:.75;rotate:120deg;padding:1px}
+.empire-launch h1 {font-weight:850;letter-spacing:-.05em;font-size:clamp(32px,10vw,46px);margin-top:8px;line-height:1.15}
 .empire-launch h1 b {color:#115bd2}
-.dark .empire-launch h1 b {color:#ffd572}
-.launch-track {width:min(208px,70vw);height:4px;background:#79acdb42;border-radius:10px;overflow:hidden}
+.dark .empire-launch h1 b {color:#ffd572;text-shadow:0 3px 22px #ffb32135}
+.launch-track {margin-top:8px;width:min(240px,68vw);height:5px;background:#79acdb42;border-radius:10px;overflow:hidden}
 .launch-track i {display:block;width:100%;height:100%;background:linear-gradient(95deg,#138cff,#77edff,#ffcf59);border-radius:inherit}
-.empire-launch p {font-size:14px;opacity:.83}
+.empire-launch p {font-size:14px;font-weight:550}
+.empire-launch small {max-width:26ch;opacity:.85}
+.empire-launch .launch-track i {width:30%}
+.empire-launch[data-stage=profile] .launch-track i {width:58%}
+.empire-launch[data-stage=sync] .launch-track i {width:86%}
+.dark .empire-launch p {text-shadow:0 1px 6px #020716}
+@media(max-height:440px){.empire-launch {gap:7px;padding-block:24px}.launch-orbit {width:84px;margin-bottom:12px}.empire-launch h1{font-size:28px}}
 .profile-id[data-frame=silver] {--metal:#bad5f5;--speed:12s}
 .profile-id[data-frame=gold] {--metal:#ffcd43;--speed:8s}
 .profile-id[data-frame=aurora] {--metal:#32ffd8;--speed:5s}
@@ -65,7 +88,7 @@
   mask-image:radial-gradient(circle,#000,transparent 68%);opacity:.38
 }
 @keyframes pe-spin {to{transform:rotate(360deg)}}
-@keyframes pe-travel {from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+@keyframes pe-travel {to{background-position:200% 0}}
 @keyframes pe-shine {0%,66%{background-position:100% 0}100%{background-position:0 0}}
 @keyframes pe-arrive {from{opacity:.25;transform:translateY(9px) scale(.992)}to{opacity:1;transform:none}}
 @keyframes pe-rise {0%{transform:translateY(2px) scale(.86)}60%{transform:translateY(-3px) scale(1.12)}100%{transform:none}}
@@ -73,7 +96,7 @@
 @media(prefers-reduced-motion:no-preference) {
   .empire-launch[data-motion=true] .launch-orbit::before {animation:pe-spin 4s linear infinite}
   .empire-launch[data-motion=true] .launch-orbit::after {animation:pe-spin 7s linear reverse infinite}
-  .empire-launch[data-motion=true] .launch-track i {width:40%;animation:pe-travel 1.65s ease-in-out infinite}
+  .empire-launch[data-motion=true] .launch-track i {background:linear-gradient(90deg,#148eff,#86eeff,#ffda76,#148eff) 0 0/200% 100%;transition:width .4s ease;animation:pe-travel 2.3s linear infinite}
   .trainer-shell[data-motion=true] .profile-medallion::before {animation:pe-spin var(--speed,8s) linear infinite}
   .trainer-shell[data-motion=true] :is(.profile-cover,.rank-path,section.pe-pane,.specimen[open])::before {animation:pe-shine 9s ease-in-out infinite}
   .trainer-shell[data-motion=true] section.pe-pane:nth-child(odd)::before {animation-delay:-4s}

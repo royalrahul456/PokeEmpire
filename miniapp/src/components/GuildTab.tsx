@@ -19,6 +19,7 @@ import { displayName, formatDate } from "@/lib/text";
 import { CoinIcon } from "./Icons";
 import { Avatar, Emblem } from "./TrainerUI";
 import { GuildBoard } from "./Community";
+import { withDeadline } from "@/lib/requestDeadline";
 import { GuildCrest } from "./Insignia";
 import { crests as GUILD_FLAG_PRESETS, findCrest } from "@/lib/crests";
 
@@ -41,9 +42,10 @@ export const GuildTab: React.FC<GuildTabProps> = ({ player, onRefreshPlayer }) =
   useEffect(() => {
     const dialog = picker.current;
     if (!showFlagModal || !dialog) return;
-    dialog.showModal();
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
     dialog.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
-    return () => dialog.close();
+    return () => dialog.close?.();
   }, [showFlagModal]);
   const [chosen, setChosen] = useState("");
   const [newGuildName, setNewGuildName] = useState("");
@@ -59,19 +61,24 @@ export const GuildTab: React.FC<GuildTabProps> = ({ player, onRefreshPlayer }) =
     setErrorMsg("");
     try {
       if (playerId) {
-        const myRes = await apiFetch(`/api/guild/my`);
-        if (!myRes.ok) throw new Error("Guild unavailable");
-        const myData = await myRes.json();
+        const myData=await withDeadline(async signal=>{
+          const res=await apiFetch("/api/guild/my",{signal,cache:"no-store"});
+          if(!res.ok)throw new Error("Guild unavailable");
+          return res.json();
+        });
         if (myData.in_guild && myData.guild) {
           setMyGuild(myData.guild);
+          return;
         } else {
           setMyGuild(null);
         }
       }
 
-      const listRes = await apiFetch(`/api/guild/list`);
-      if (!listRes.ok) throw new Error("Guild directory unavailable");
-      const listData = await listRes.json();
+      const listData=await withDeadline(async signal=>{
+        const res=await apiFetch("/api/guild/list",{signal});
+        if(!res.ok)throw new Error("Guild directory unavailable");
+        return res.json();
+      });
       if (listData.guilds) {
         setAllGuilds(listData.guilds);
       }
@@ -163,30 +170,30 @@ export const GuildTab: React.FC<GuildTabProps> = ({ player, onRefreshPlayer }) =
 
   // Change Animated Guild Flag
   const handleUpdateFlag = async (flagId: string) => {
-    if (!player || !myGuild) return;
+    if (!player || !myGuild || submitting) return;
+    setActionMsg("");
+    setErrorMsg("");
     triggerTelegramHaptic("medium");
     setSubmitting(true);
 
     try {
-      const res = await apiFetch("/api/guild/set-flag", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          guildId: myGuild.id,
-          flag: flagId,
-        }),
+      const {res,data}=await withDeadline(async signal=>{
+        const res=await apiFetch("/api/guild/set-flag", {
+          method:"POST",signal,headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({guildId:myGuild.id,flag:flagId}),
+        });
+        return {res,data:await res.json()};
       });
-
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        setErrorMsg(data.error || "Failed to update flag");
+      if (!res.ok || data.error || !data.flag) {
+        setErrorMsg(data.error || "Could not save this logo. Try again.");
         triggerTelegramHaptic("error");
       } else {
         triggerTelegramHaptic("success");
-        setActionMsg("Guild crest updated");
-        setMyGuild({ ...myGuild, flag: flagId });
+        setActionMsg("Guild logo updated");
+        setMyGuild({ ...myGuild, flag: data.flag });
+        setAllGuilds(list=>list.map(g=>g.id===myGuild.id?{...g,flag:data.flag}:g));
         setShowFlagModal(false);
-        await onRefreshPlayer();
+        void onRefreshPlayer().catch(()=>setErrorMsg("Logo saved. Refresh your profile to see it there."));
       }
     } catch {
       setErrorMsg("Network error updating flag.");
@@ -201,7 +208,7 @@ export const GuildTab: React.FC<GuildTabProps> = ({ player, onRefreshPlayer }) =
       g.tag.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const isGuildLeader = Boolean(myGuild && player && (myGuild.owner_id === player.id));
+  const isGuildLeader = Boolean(myGuild && player && String(myGuild.owner_id) === String(player.id));
 
   const current = findCrest(myGuild?.flag || "shield");
   const pickCrest = () => { setChosen(current?.id ?? ""); setErrorMsg(""); setShowFlagModal(true); };
@@ -232,9 +239,9 @@ export const GuildTab: React.FC<GuildTabProps> = ({ player, onRefreshPlayer }) =
       {/* 🚩 TELEGRAM ANIMATED GUILD FLAG MODAL                          */}
       {/* ============================================================== */}
       {showFlagModal && (
-        <dialog ref={picker} className="crest-modal" aria-label="Guild crests"
+        <dialog ref={picker} className="crest-modal" aria-label="Guild logos"
           onCancel={e => { e.preventDefault(); if (!submitting) setShowFlagModal(false); }}>
-            <header><h2><Flag size={19}/> Guild crests</h2>
+            <header><h2><Flag size={19}/> Guild logos</h2>
               <button disabled={submitting} aria-label="Close" onClick={()=>setShowFlagModal(false)}><X/></button>
             </header>
             <div className="crest-grid">
@@ -247,7 +254,7 @@ export const GuildTab: React.FC<GuildTabProps> = ({ player, onRefreshPlayer }) =
             {errorMsg && <p role="alert">{errorMsg}</p>}
             <button className="crest-save" data-sound="reveal" disabled={submitting || !chosen || chosen===current?.id}
               onClick={()=>void handleUpdateFlag(chosen)}>
-              {submitting ? "Saving…" : chosen===current?.id ? "Equipped" : "Equip " + (findCrest(chosen)?.name ?? "crest")}
+              {submitting ? "Saving…" : chosen===current?.id ? "Equipped" : "Save " + (findCrest(chosen)?.name ?? "crest")}
             </button>
         </dialog>
       )}
@@ -256,7 +263,7 @@ export const GuildTab: React.FC<GuildTabProps> = ({ player, onRefreshPlayer }) =
           <div className="guild-banner" style={{"--crest-color":current?.color ?? "#268aff"} as React.CSSProperties}>
             <div className="guild-identity">
               <button
-                aria-label={isGuildLeader ? "Edit guild flag" : "Guild flag"}
+                aria-label={isGuildLeader ? "Edit guild logo" : "Guild flag"}
                 disabled={!isGuildLeader}
                 data-sound="tap"
                 onClick={pickCrest}
@@ -285,7 +292,7 @@ export const GuildTab: React.FC<GuildTabProps> = ({ player, onRefreshPlayer }) =
                   className="liquid-glass-pill px-3 py-1 rounded-xl text-[10px] font-bold text-violet-600 dark:text-violet-300 flex items-center space-x-1.5 hover:scale-105 active:scale-95 transition-all"
                 >
                   <Sparkles className="w-3 h-3 text-amber-400" />
-                  <span>Change crest</span>
+                  <span>Change guild logo</span>
                 </button>
               </div>
             )}

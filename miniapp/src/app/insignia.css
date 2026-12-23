@@ -140,3 +140,8 @@ body:has(.crest-modal[open]) { overflow: hidden; }
   .wordmark img, .tab-item .trainer-avatar { transition: transform .22s ease-out; }
   .wordmark:active img, .tab-item:active .trainer-avatar { transform: rotate(-6deg) scale(.92); }
 }
+
+.guild-banner .liquid-glass-pill { min-height:44px; font-size:14px; padding:10px 16px; color:var(--ink); }
+.crest-modal[open] { position:fixed; inset:0; z-index:100; max-height:88vh; max-height:min(88dvh,calc(100dvh - var(--safe-top,0px) - var(--safe-bottom,0px) - 24px)); }
+.crest-modal .crest-grid { min-height:0; }
+.crest-modal :is(header,.crest-save,[role=alert]) { flex-shrink:0; }

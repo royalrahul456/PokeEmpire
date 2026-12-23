@@ -1,0 +1,372 @@
+/* The sky is separate from the content so it can move without repainting cards. */
+.trainer-shell { isolation: isolate; }
+.night-sky {
+  display: none;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 15% 5%, #123b924c, transparent 55%),
+    radial-gradient(ellipse at 92% 36%, #3531b336, transparent 50%),
+    linear-gradient(166deg, #07112d, #040a1b 72%);
+}
+.dark .night-sky { display: block; }
+.night-sky::before, .night-sky::after {
+  content: "";
+  position: absolute;
+  inset: -46px;
+  background:
+    radial-gradient(circle at 12% 22%, #9ce8ff 0.9px, transparent 1.5px),
+    radial-gradient(circle at 64% 70%, #f8dfb9 0.7px, transparent 1.3px),
+    radial-gradient(circle at 28% 56%, #93aaff 0.8px, transparent 1.4px),
+    radial-gradient(circle at 90% 14%, #fff8ed 0.6px, transparent 1.3px),
+    radial-gradient(circle at 81% 47%, #a1ceff 1px, transparent 1.6px),
+    radial-gradient(circle at 4% 88%, #739dff 0.6px, transparent 1.2px);
+  background-size: 257px 239px;
+  opacity: .56;
+}
+.night-sky::after {
+  background-size: 167px 173px;
+  background-position: 45px 32px;
+  opacity: .22;
+}
+.night-sky i {
+  position: absolute;
+  left: 25%;
+  top: 5%;
+  width: 114px;
+  height: 2px;
+  border-radius: 50%;
+  rotate: -33deg;
+  opacity: 0;
+  background: linear-gradient(90deg, #fff, #65bfff82 15%, transparent);
+}
+.night-sky i:nth-child(2) { top: 53%; left: 90%; }
+.night-sky i:nth-child(3) { top: 72%; left: 38%; }
+
+.dark .trainer-shell[data-view] {
+  --surface: #101e3b;
+  --line: #32528a88;
+  --accent: #71bcff;
+  --ink-muted: #aabfdf;
+  --shadow: inset 0 1px 0 #9dceff0c, 0 6px 24px #01091941;
+}
+.dark .wordmark b { color: #ffda76; }
+.dark .wordmark img { box-shadow: 0 0 16px #ffb93a32; }
+.trainer-shell .trainer-tools { gap: 5px; }
+.sound-toggle[aria-pressed=true] { color: var(--accent); }
+.dark .sound-toggle[aria-pressed=true] { background: #123971; border-color: #3285ed85; }
+.dark .balance { border-color: #407bc652; background: #071831ad; }
+.dark .balance svg { filter: drop-shadow(0 0 5px #ffb93a45); }
+.dark .balance + .balance svg { filter: drop-shadow(0 0 5px #26fff36e); }
+.dark .trainer-nav { background: linear-gradient(transparent, #050b1ee6 45%); }
+.dark .tab-bar { background: #0b1731ef; border-color: #5080cc5c; box-shadow: 0 10px 36px #01040fd9, inset 0 1px #9cceff21; }
+.dark .tab-item[data-sound][aria-current] {
+  color: #dbf6ff;
+  background: linear-gradient(#1961c4, #153882);
+  box-shadow: inset 0 1px #7bcfff9e, 0 0 14px #1477ff38;
+}
+.dark .trainer-card, .dark .profile-id {
+  box-shadow: inset 0 0 0 1px #80cfff6b, 0 0 0 1px #449eff35, 0 7px 26px #006aff32;
+}
+.trainer-card { position: relative; isolation: isolate; }
+.constellation { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.constellation i {
+  width: 10px;
+  height: 10px;
+  position: absolute;
+  background: #ffefa3;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+.constellation i:first-child { left: 39%; top: 13%; }
+.constellation i:nth-child(2) { left: 89%; top: 57%; width: 15px; height: 15px; }
+.constellation i:nth-child(3) { left: 51%; top: 62%; width: 8px; height: 8px; }
+.constellation i:last-child { left: 81%; top: 22%; background: white; }
+.constellation::after {
+  content: "";
+  position: absolute;
+  width: 20%;
+  height: 160%;
+  top: -30%;
+  left: -45%;
+  background: linear-gradient(100deg, transparent, #9edfff24, transparent);
+  transform: skewX(-18deg);
+}
+.level-tag { border-radius: 9px; background: #402e1ad9; color: #ffdf7a; }
+.xp-label { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
+.xp-label strong { color: #88fff5; background: #03113999; padding-inline: 4px; border-radius: 5px; }
+.xp-block progress { box-shadow: 0 0 9px #26b9ff5e; }
+.dark .daily {
+  background:
+    radial-gradient(ellipse at 15% 100%, #9434ff48, transparent 65%),
+    linear-gradient(115deg, #22194a, #19204a 75%);
+  border-color: #9261ff72;
+  box-shadow: inset 0 1px #b08dff21, 0 3px 20px #4913ff18;
+}
+.dark .claim-button { box-shadow: inset 0 1px #fff2bd, 0 3px #ac590c, 0 4px 18px #ffad0047; }
+.dark .destinations button {
+  --tint: #ff696f;
+  position: relative;
+  border-color: color-mix(in srgb, var(--tint) 49%, #182e4d);
+  background:
+    radial-gradient(ellipse at 50% 27%, color-mix(in srgb, var(--tint) 28%, transparent), transparent 76%),
+    linear-gradient(#162543, #0c1934);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--tint) 8%, transparent), inset 0 1px #fff2;
+}
+.dark .destinations button:nth-child(2) { --tint: #25e6e5; }
+.dark .destinations button:nth-child(3) { --tint: #ffbf3a; }
+.dark .destinations .emblem { filter: drop-shadow(0 3px 8px color-mix(in srgb, var(--tint) 36%, transparent)); }
+.dark .destinations span:last-child { color: color-mix(in srgb, var(--tint) 46%, #fff); }
+.dark .quest-list, .dark .rank-list, .dark .trainer-stats {
+  background: linear-gradient(125deg, #12254af5, #0a1630fa);
+  border-color: #3e78c962;
+}
+.dark .quest:nth-child(2) .quest-icon { color: #ca9afe; }
+.dark .quest-progress progress { --fill: linear-gradient(90deg, #236cff, #67dcff); }
+.dark [data-complete=true] .quest-progress progress { --fill: linear-gradient(90deg, #11b8ad, #6af7cb); }
+.dark .quest-reward b { color: #ffdd88; }
+.dark .page-title h1, .dark .section-title h2 { text-shadow: 0 0 20px #4376f83b; }
+.dark .section-title h2 svg { color: #ffd173; }
+.dark .price-reference { color: #a1b6d7; }
+.dark .guild-intro { border-color: #29a9d36b; }
+.dark .rank-filters [aria-pressed=true], .dark .theme-mode [aria-pressed=true],
+.dark .guild-page .btn-violet { background: linear-gradient(120deg, #135fcd, #3146b0); }
+.dark .podium b { box-shadow: 0 -5px 20px color-mix(in srgb, var(--medal) 10%, transparent); }
+.dark .rank-row[data-mine=true] { background: linear-gradient(90deg, transparent, #257bff28, transparent); }
+
+.effects-settings {
+  display: flex;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 6px;
+  box-shadow: var(--shadow);
+}
+.effects-settings button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 6px;
+  padding: 10px 12px;
+}
+.effects-settings button + button { border-left: 1px solid var(--line); }
+.effects-settings span {
+  width: 36px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  border-radius: 14px;
+  padding-inline: 3px;
+  background: #637694;
+  flex: none;
+}
+.effects-settings span::before {
+  content: "";
+  background: #fff;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+.effects-settings [aria-checked=true] span { background: #1b74ed; }
+.effects-settings [aria-checked=true] span::before { transform: translateX(14px); }
+
+.guild-banner {
+  background: radial-gradient(ellipse at top right, #178cff22, transparent 65%), var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  border-radius: 20px;
+  padding: 16px;
+}
+.guild-identity, .guild-treasury, .guild-treasury strong, .guild-perks, .guild-role {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.guild-identity { gap: 16px; }
+.guild-identity > div { min-width: 0; }
+.guild-identity h2 { font-size: 21px; font-weight: 750; line-height: 1.2; }
+.guild-identity > div > span { font-size: 13px; font-weight: 600; color: var(--accent); }
+.guild-identity p, .guild-perks { font-size: 13px; color: var(--ink-muted); }
+.guild-treasury, .guild-perks {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.guild-treasury { font-size: 15px; }
+.guild-treasury strong { font-size: 16px; }
+.guild-treasury strong svg { flex-shrink: 0; }
+.guild-perks b { color: var(--positive); }
+.rank-row.guild-member { grid-template-columns: 37px minmax(0, 1fr) auto; }
+.guild-role { justify-content: end; font-weight: 600; color: var(--accent); }
+.dark .guild-role, .dark .guild-treasury strong { color: #ffdc83; }
+.collection-sort { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.collection-sort button, .collection .collection-sort select {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 650;
+  border-radius: 13px;
+}
+.collection-sort button svg { color: #da941b; }
+.collection-sort [aria-pressed=true] { color: #3f2600; background: #ffda70; border-color: #ffdc89; }
+.collection-sort [aria-pressed=true] svg { color: inherit; }
+.collection-sort > span { color: var(--ink-muted); font-size: 13px; }
+.element-badge {
+  --element: #7398fb;
+  width: 44px;
+  height: 44px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: color-mix(in srgb, var(--element) 65%, var(--ink));
+  background: color-mix(in srgb, var(--element) 17%, transparent);
+  border: 1px solid color-mix(in srgb, var(--element) 26%, transparent);
+}
+.element-badge:is([data-element=fire], [data-element=fighting]) { --element: #ff724d; }
+.element-badge:is([data-element=ice], [data-element=wind], [data-element=flying]) { --element: #56cde7; }
+.element-badge:is([data-element=grass], [data-element=forest], [data-element=bug]) { --element: #2fc28a; }
+.element-badge:is([data-element=psychic], [data-element=poison], [data-element=fairy]) { --element: #f773d1; }
+.element-badge:is([data-element=dragon], [data-element=ghost], [data-element=dark]) { --element: #aa89ff; }
+.element-badge:is([data-element=electric], [data-element=rock], [data-element=ground]) { --element: #f7ae27; }
+.specimen[data-shiny=true] {
+  border-color: #ffba38ab;
+  background: linear-gradient(110deg, #ffc24218, transparent 80%), var(--surface);
+}
+.specimen[open] { border-color: var(--accent); }
+.specimen summary > b { font-size: 13px; flex: none; color: var(--accent); }
+.specimen-name strong { font-size: 16px; }
+.specimen-name { line-height: 1.4; min-width: 0; }
+.specimen dl { gap: 8px; text-align: center; }
+.specimen dd { font-weight: 650; margin-top: 4px; }
+.specimen dl > div + div { border-left: 1px solid var(--line); }
+.dark .specimen[open] { box-shadow: 0 2px 16px #1166f829; }
+.dark .specimen:not([data-shiny=true]) { background: linear-gradient(120deg, #152b51, #0e1d3a); }
+
+@media (min-width: 860px) {
+  .dark .tab-bar { background: none; box-shadow: none; }
+  .dark .trainer-nav { background: none; }
+  .dark .destinations button:hover { border-color: var(--tint); }
+}
+@media (max-width: 445px) {
+  .trainer-shell .trainer-tools { gap: 4px; }
+  .trainer-header .wordmark { font-size: 18px; gap: 5px; }
+  .trainer-tools .theme-toggle { width: 35px; height: 35px; }
+  .trainer-tools .balance { font-size: 12px; gap: 3px; padding: 5px; }
+  .trainer-tools .balance svg { width: 15px; }
+}
+@media (max-width: 393px) {
+  .trainer-header .wordmark img { display: none; }
+}
+@media (max-width: 351px) {
+  .trainer-header .wordmark { font-size: 16px; }
+  .trainer-tools .balance { font-size: 11px; padding: 4px; }
+  .trainer-shell .trainer-tools { gap: 2px; }
+  .trainer-tools .theme-toggle { width: 32px; height: 34px; }
+  .effects-settings button { font-size: 13px; padding: 10px 6px; }
+  .collection-sort button, .collection .collection-sort select { font-size: 12px; padding-inline: 8px; }
+  .specimen summary { gap: 8px; padding-inline: 10px; }
+  .xp-label { font-size: 11px; }
+}
+
+@keyframes sky-drift {
+  from { transform: translate3d(-14px, 18px, 0); opacity: .24; }
+  to { transform: translate3d(22px, -24px, 0); opacity: .7; }
+}
+@keyframes shooting-star {
+  0% { transform: translateX(140px); opacity: 0; }
+  3% { opacity: .9; }
+  10%, 100% { transform: translateX(-265px); opacity: 0; }
+}
+@keyframes twinkle {
+  0%, 100% { opacity: .2; transform: scale(.65); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+@keyframes sweep {
+  0%, 65% { transform: translateX(0) skewX(-18deg); }
+  93%, 100% { transform: translateX(900%) skewX(-18deg); }
+}
+@keyframes enter-card {
+  from { opacity: 0; transform: translate3d(0, 12px, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes enter-section {
+  from { opacity: 0; transform: translate3d(20px, 0, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes charge { from { clip-path: inset(0 100% 0 0 round 8px); } to { clip-path: inset(0 round 8px); } }
+@keyframes selected-icon {
+  0% { transform: translateY(2px); }
+  50% { transform: translateY(-3px); }
+  100% { transform: translateY(0); }
+}
+@keyframes dropdown { from { opacity: 0; transform: translateY(-5px); } }
+@keyframes podium-rise { from { transform: scaleY(.2); opacity: .4; } }
+@keyframes glimmer { from { opacity: .75; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .trainer-shell[data-motion=true] {
+    --arrive: enter-card .36s cubic-bezier(.2,.75,.24,1) backwards;
+    --ease: cubic-bezier(.2,.8,.25,1);
+  }
+  .night-sky::before { animation: sky-drift 13s ease-in-out infinite alternate; }
+  .night-sky::after { animation: sky-drift 20s ease-in-out infinite alternate-reverse; }
+  .night-sky i { animation: shooting-star 13s linear infinite; }
+  .night-sky i:nth-child(2) { animation-delay: -4s; }
+  .night-sky i:nth-child(3) { animation-delay: -9s; }
+  .constellation i { animation: twinkle 3s ease-in-out infinite; }
+  .constellation i:nth-child(2) { animation-delay: -.9s; }
+  .constellation i:nth-child(3) { animation-delay: -1.9s; }
+  .constellation i:last-child { animation-delay: -2.4s; }
+  .constellation::after { animation: sweep 9s ease-in-out infinite; }
+  .home-grid > :is(.trainer-card, .daily, .quest-log), .destinations button,
+  .rank-row, .specimen, .guild-row, .trainer-toast { animation: var(--arrive); }
+  .home-grid .daily, .specimen:nth-of-type(2), .guild-row:nth-of-type(2) { animation-delay: 45ms; }
+  .destinations button:first-child, .specimen:nth-of-type(3) { animation-delay: 80ms; }
+  .destinations button:nth-child(2) { animation-delay: 115ms; }
+  .destinations button:last-child { animation-delay: 150ms; }
+  .home-grid .quest-log { animation-delay: 180ms; }
+  .home-grid progress { animation: charge .58s var(--ease) .2s backwards; }
+  .trainer-section { animation: enter-section .27s var(--ease); }
+  .trainer-section .fixed.inset-0 > div { animation: var(--arrive); }
+  .podium b { animation: podium-rise .4s var(--ease); transform-origin: bottom; }
+  .podium svg { animation: glimmer 1.7s ease-in-out infinite alternate; }
+  .tab-item[data-sound][aria-current] svg, .theme-toggle svg,
+  .specimen[open] .element-badge svg { animation: selected-icon .32s var(--ease); }
+  .quest[open] p, .specimen[open] dl { animation: dropdown .24s var(--ease); }
+  .effects-settings span::before { transition: transform .2s var(--ease); }
+  .effects-settings span, .specimen, .trainer-stats button, .rank-filters button, .theme-mode button {
+    transition: border-color .18s, background-color .18s, box-shadow .18s;
+  }
+  .trainer-shell [data-sound] { transition: transform .16s var(--ease), background-color .2s, border-color .2s, color .2s, box-shadow .2s; }
+  .trainer-shell [data-sound]:active { transform: scale(.965); }
+  @supports (interpolate-size: allow-keywords) {
+    .specimen::details-content, .quest::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      overflow: clip;
+      transition: block-size .26s var(--ease), content-visibility .26s allow-discrete;
+    }
+    .specimen[open]::details-content, .quest[open]::details-content { block-size: auto; }
+  }
+}
+.trainer-shell[data-motion=false] *, .trainer-shell[data-motion=false] *::before,
+.trainer-shell[data-motion=false] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+.trainer-shell[data-motion=false] ::details-content { transition: none !important; }

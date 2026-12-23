@@ -15,6 +15,10 @@ export interface TelegramWebAppInstance {
     user?: TelegramUserData;
   };
   colorScheme?: "light" | "dark";
+  isVersionAtLeast?: (version:string)=>boolean;
+  isFullscreen?: boolean;
+  requestFullscreen?: ()=>void;
+  exitFullscreen?: ()=>void;
   expand: () => void;
   ready: () => void;
   setHeaderColor: (color: string) => void;
@@ -169,7 +173,8 @@ export function triggerTelegramHaptic(
   type: "success" | "error" | "warning" | "light" | "medium" | "heavy"
 ) {
   const tg = getTelegramWebApp();
-  if (tg?.HapticFeedback) {
+  try { if(localStorage.getItem("pe_haptics")==="off") return; } catch { /* storage restricted */ }
+  if (tg?.HapticFeedback && (!tg.isVersionAtLeast || tg.isVersionAtLeast("6.1"))) {
     if (type === "success" || type === "error" || type === "warning") {
       tg.HapticFeedback.notificationOccurred(type);
     } else {

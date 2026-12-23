@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { PoolClient } from "pg";
 import { requireUser } from "@/lib/auth";
 import { isDatabaseConfigured, queryDb } from "@/lib/db";
-import { BattleStoreError, createBattleWithEscrow } from "@/lib/battleStore";
-import { ALLOWED_BETS, getPokemonMovesByTypes } from "@/lib/battleEngine";
+import { BattleStoreError, createFriendlyBattle } from "@/lib/battleStore";
+import { getPokemonMovesByTypes } from "@/lib/battleEngine";
 import {
   buildPokemonItemFromRow,
   calculatePokemonStats,
@@ -157,16 +157,10 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = (await req.json()) as MatchmakeBody;
-    const bet = Number(body.bet ?? 0);
-
-    if (!ALLOWED_BETS.includes(bet as (typeof ALLOWED_BETS)[number])) {
-      return NextResponse.json(
-        { error: "Invalid wager amount. Allowed bets: 0, 500, 1000, 5000." },
-        { status: 400 }
-      );
+    if (body?.bet !== undefined && body.bet !== 0) {
+      return NextResponse.json({ error: "Only free battles are available." }, { status: 400 });
     }
-
-    const teamIds = parseTeamIds(body.team_ids);
+    const teamIds = parseTeamIds(body?.team_ids);
     if (!teamIds) {
       return NextResponse.json(
         { error: "team_ids must be an array of 1 to 3 unique Pokemon IDs." },
@@ -174,7 +168,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const result = await createBattleWithEscrow(auth.userId, bet, async (client) => {
+    const result = await createFriendlyBattle(auth.userId, async (client) => {
       const teamSql = `SELECT up.id as up_id, up.pokemon_id, up.nickname, up.level, up.xp,
                 up.iv_hp, up.iv_atk, up.iv_def, up.iv_spd, up.is_shiny, up.is_amv,
                 p.name, p.rarity, p.generation, p.image_url
@@ -215,7 +209,6 @@ export async function POST(req: NextRequest) {
         opponent_name: ghost.name,
         opponent_avatar: "/profile-avatar.png",
         mode: "ghost",
-        bet,
         format_type: 3,
         player_team: playerTeam,
         opponent_team: ghost.team,
@@ -225,9 +218,6 @@ export async function POST(req: NextRequest) {
         status: "IN_PROGRESS",
         combat_log: [
           `👻 Ghost Duel started against ${ghost.name}!`,
-          bet > 0
-            ? `💰 Pot: ${(bet * 2).toLocaleString()} Coins (${bet.toLocaleString()} escrowed)`
-            : `🤝 Friendly Ghost Duel (no wager)`,
           `▶️ You sent out ${playerTeam[0].name}!`,
           `▶️ ${ghost.name} sent out ${ghost.team[0].name}!`,
         ],

@@ -1,0 +1,142 @@
+.insignia {
+  display: block;
+  width: 48px;
+  aspect-ratio: 1;
+  flex: none;
+  filter: drop-shadow(0 4px 5px #07193740) drop-shadow(0 0 6px color-mix(in srgb,var(--jewel) 33%,transparent));
+}
+.rank-row .insignia { width: 37px; }
+.podium .insignia { width: 50px; }
+.podium li:first-child .insignia { width: 62px; }
+.guild-banner {
+  --glow: color-mix(in srgb, var(--crest-color) 35%, transparent);
+  --rim: color-mix(in srgb, var(--crest-color) 40%, white);
+}
+.guild-identity button { flex: none; cursor: default; }
+.guild-identity button:enabled { cursor: pointer; }
+.guild-identity .insignia { width: clamp(72px,21vw,100px); }
+.guild-identity button > svg:not(.insignia) {
+  color: #ffde78; background: #0d2446; padding: 5px;
+  width: 26px; height: 26px; border-radius: 50%; border: 1px solid #ffde78;
+}
+.guild-identity small { font-size: 12px; color: var(--ink-soft); font-weight: 650; }
+.guild-banner .liquid-glass-pill {
+  width: 100%; display: flex; justify-content: center; padding: 11px;
+  border-radius: 14px; color: var(--ink); background: var(--panel-inner);
+  font-size: 14px; border: 1px solid var(--rim);
+}
+.guild-page .guild-capacity {
+  width: 100%; height: 6px; display: block; margin: 10px 0 14px;
+  --fill: linear-gradient(90deg,#3478ff,#18ddbe);
+}
+.crest-modal::backdrop { background: #020d28ae; backdrop-filter: blur(8px); }
+body:has(.crest-modal[open]) { overflow: hidden; }
+.crest-modal[open] {
+  background: var(--panel-solid); color: var(--ink); margin: auto;
+  width: min(calc(100% - 24px),460px); max-height: calc(96dvh - var(--safe-top) - var(--safe-bottom));
+  display: flex; flex-direction: column; overflow: auto; gap: 14px;
+  border: 1px solid var(--rim); border-radius: 26px; padding: 16px;
+}
+.crest-modal header, .crest-modal h2 { display: flex; align-items: center; gap: 8px; justify-content: space-between; font-weight: 750; font-size: 20px; }
+.crest-modal header button { padding: 6px; }
+.crest-grid, .crest-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.crest-grid { overflow-y: auto; overscroll-behavior: contain; padding: 4px; }
+.crest-grid button {
+  position: relative; display: flex; gap: 8px; align-items: center; flex-direction: column;
+  font-size: 12px; font-weight: 600; line-height: 1.15; padding: 10px 3px;
+  border-radius: 15px; border: 1px solid var(--line); background: var(--panel-inner);
+}
+.crest-grid button[aria-pressed=true] { outline: 2px solid var(--accent); background: #428cff21; }
+.crest-grid button:focus-visible { outline: 3px double var(--accent); outline-offset: 0; }
+.crest-grid button > svg:last-child { position: absolute; right: 5px; top: 5px; color: var(--positive); }
+.crest-grid .insignia { width: clamp(44px,14vw,62px); }
+.crest-save { background: linear-gradient(120deg,#1454ba,#4245cf); color: white; padding: 13px; border-radius: 15px; font-weight: 700; }
+.crest-save:disabled { opacity: .6; }
+.crest-options { grid-template-columns: repeat(6,minmax(0,1fr)); }
+.crest-options .insignia { width: 100%; }
+.guild-page .fixed .insignia { margin-inline: auto; }
+.profile-id .profile-summary { grid-template-columns: 76px minmax(0,1fr); }
+.profile-medallion {
+  position: relative; margin-top: -38px; padding: 4px; border-radius: 50%;
+  background: conic-gradient(#ffd26d,#fff9c4,#ffac27,#4daaff,#e2fdff,#ffd26d);
+  box-shadow: 0 0 0 4px #0a1637, 0 0 24px #2e99ff80;
+}
+.profile-medallion .trainer-avatar { width: 100%; margin: 0; border-color: #081637; box-shadow: none; }
+.profile-medallion > svg, .profile-medallion > div { position: absolute; right: -7px; bottom: -4px; width: 32px; }
+.profile-guild { color: var(--accent); font-size: 13px; }
+.rank-path {
+  background: radial-gradient(ellipse 180px 125px at 45px 54px,color-mix(in srgb,var(--tier) 25%,transparent),transparent),var(--glass);
+  box-shadow: inset 0 1px var(--shine),0 6px 20px var(--depth);
+  border: 1px solid var(--rim); border-radius: 20px;
+  backdrop-filter: blur(12px); margin-block: 14px;
+}
+.rank-path summary, .rank-path li { display: flex; align-items: center; gap: 12px; }
+.rank-path summary { padding: 15px; }
+.rank-path summary > span { display: grid; flex: 1; gap: 3px; }
+.rank-path summary strong { font-size: 22px; font-weight: 800; letter-spacing: -.03em; }
+.rank-path summary .insignia { width: 72px; }
+.rank-path small, .rank-path li span { color: var(--ink-muted); font-size: 13px; }
+.rank-path progress { width: 100%; height: 7px; margin-block: 3px; --fill: linear-gradient(90deg,#2978ff,#40bded,var(--tier)); }
+.rank-path ol { border-top: 1px solid var(--line); padding: 10px; }
+.rank-path li { font-size: 14px; padding: 8px; position: relative; border-radius: 14px; }
+.rank-path li:not(:last-child)::after { content: ""; position: absolute; left: 27px; bottom: -9px; width: 2px; height: 18px; background: var(--accent); }
+.rank-path li .insignia { width: 40px; }
+.rank-path li strong { flex: 1; }
+.rank-path li[aria-current] {
+  background: linear-gradient(115deg,color-mix(in srgb,var(--tier) 25%,transparent),#288cff12);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--tier) 60%,var(--accent));
+}
+.rank-path li[aria-current]::after, .rank-path li[aria-current] ~ li::after { background: var(--line); }
+.rank-path li b { color: var(--accent); font-size: 12px; }
+.rank-path li[aria-current] ~ li .insignia { opacity: .73; filter: saturate(.6); }
+.rank-path li[aria-current] ~ li { color: var(--ink-soft); }
+.rank-path summary > span { min-width: 0; }
+@media(max-width:360px) {
+  .rank-path li, .rank-path summary { gap: 6px; }
+  .rank-path li { font-size: 13px; }
+  .rank-path ol { padding: 6px; }
+  .crest-modal[open] { padding: 12px; }
+}
+@keyframes crest-rise { 50% { translate: 0 -3px; } }
+@keyframes crest-light {
+  from { transform: translateX(0); }
+  22%, to { transform: translateX(180px); }
+}
+@keyframes crest-twinkle {
+  0%, 24%, 100% { transform: scale(.9); opacity: .85; }
+  12% { transform: scale(1.42) rotate(90deg); opacity: 1; }
+}
+@keyframes crest-select {
+  0% { transform: scale(.82) rotate(-9deg); }
+  58% { transform: scale(1.09) rotate(4deg); }
+  100% { transform: none; }
+}
+@keyframes rank-reveal {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes rank-fill { from { clip-path: inset(0 100% 0 0 round 6px); } to { clip-path: inset(0 round 6px); } }
+@media(prefers-reduced-motion:no-preference) {
+  .guild-identity .insignia, .rank-path summary .insignia {
+    animation: crest-select .44s ease-out, crest-rise 4s .44s ease-in-out infinite;
+  }
+  :is(.guild-identity,.profile-medallion,.rank-path summary,.podium li:first-child) .insignia-sheen {
+    animation: crest-light 6s .25s ease-in-out infinite;
+  }
+  :is(.guild-identity,.profile-medallion,.rank-path summary,.podium li:first-child) .insignia-spark {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: crest-twinkle 6s .25s ease-in-out infinite;
+  }
+  .rank-path[open] li { animation: rank-reveal .28s ease-out calc(var(--step) * 42ms) backwards; }
+  .rank-path[open] li[aria-current] .insignia { animation: crest-select .46s .28s ease-out; }
+  .rank-path[open] li[aria-current] .insignia-sheen { animation: crest-light 4s .48s ease-out; }
+  .rank-path progress { animation: rank-fill .7s ease-out; }
+  .crest-modal[open] { animation: rank-reveal .2s ease-out; }
+  .crest-grid button { transition: background-color .16s ease; }
+  :is(.crest-grid,.crest-options) [aria-pressed=true] .insignia { animation: crest-select .39s ease-out; }
+  :is(.crest-grid,.crest-options) [aria-pressed=true] .insignia-sheen { animation: crest-light 3s ease-out; }
+  .profile-medallion .insignia { animation: crest-select .48s .18s ease-out backwards; }
+  .wordmark img, .tab-item .trainer-avatar { transition: transform .22s ease-out; }
+  .wordmark:active img, .tab-item:active .trainer-avatar { transform: rotate(-6deg) scale(.92); }
+}

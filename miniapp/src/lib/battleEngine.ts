@@ -7,7 +7,6 @@ import {
   ShopItem,
 } from "@/types";
 
-export const ALLOWED_BETS = [0, 500, 1000, 5000] as const;
 export const DAILY_REWARDED_PVP_WIN_CAP = 10;
 export const FRIENDLY_DUEL_PAYOUT = 100;
 export const MAX_PVP_TURNS = 60;
@@ -426,7 +425,7 @@ export function resolveFaints(
       });
     } else {
       session.status = "VICTORY";
-      const payoutCoins = session.bet > 0 ? session.bet * 2 : FRIENDLY_DUEL_PAYOUT;
+      const payoutCoins = FRIENDLY_DUEL_PAYOUT;
       session.rewards = { coins: payoutCoins, xp: 150 };
       const msg = `🏆 Victory! ${session.opponent_name} is out of Pokémon!`;
       session.combat_log.push(msg);

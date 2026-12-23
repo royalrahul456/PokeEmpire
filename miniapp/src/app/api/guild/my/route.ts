@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { queryDb } from "@/lib/db";
 import { GuildData, GuildMember } from "@/types";
+import { trainerPhotos } from "@/lib/trainerPhotos";
 
 export const dynamic = "force-dynamic";
 
@@ -49,9 +50,10 @@ export async function GET(req: NextRequest) {
       joined_at: string | Date;
       username: string | null;
       nickname: string | null;
+      xp: number | null;
       level: number | null;
     }>(
-      `SELECT gm.user_id, gm.role, gm.joined_at, u.username, u.nickname, u.trainer_level as level
+      `SELECT gm.user_id, gm.role, gm.joined_at, u.username, u.nickname, u.trainer_level as level, u.trainer_xp as xp
        FROM guild_members gm
        JOIN users u ON u.id = gm.user_id
        WHERE gm.guild_id = $1
@@ -59,14 +61,16 @@ export async function GET(req: NextRequest) {
       [g.guild_id]
     );
 
+    const photos = await trainerPhotos(membersListRows.map(m => Number(m.user_id)));
     const members: GuildMember[] = membersListRows.map((m) => ({
+      avatar_url: photos.get(Number(m.user_id)),
       user_id: Number(m.user_id),
+      xp: Number(m.xp??0),
       username: m.username || "",
       nickname: m.nickname || "",
       role: (m.role as GuildMember["role"]) || "member",
       level: Number(m.level || 1),
       joined_at: toIsoString(m.joined_at),
-      is_online: true,
     }));
 
     const guild: GuildData = {
@@ -79,7 +83,6 @@ export async function GET(req: NextRequest) {
       level: Number(g.level || 1),
       members_count: members.length,
       max_members: 30,
-      announcement: `Welcome to [${g.tag}] ${g.name}! Complete daily raids and donate to level up our treasury.`,
       created_at: toIsoString(g.created_at),
       flag: g.flag || "shield",
       flag_locked: Boolean(g.flag_locked),

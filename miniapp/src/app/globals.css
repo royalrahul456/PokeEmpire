@@ -1,5 +1,6 @@
 @import "tailwindcss";
 
+
 @variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .dark, .dark *));
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .dark, .dark *));
 
@@ -57,7 +58,9 @@
 
 @layer base {
   :root {
-    --bg: #edf2f7;
+    --font-display: "Outfit Variable", system-ui, sans-serif;
+    --font-body: var(--font-display);
+    --bg: #f3f6fc;
     --bg-raised: #f8fafc;
     --panel: rgba(255, 255, 255, 0.72);
     --panel-solid: #ffffff;
@@ -66,7 +69,7 @@
     --hairline: rgba(16, 38, 61, 0.13);
     --ink: #10263d;
     --ink-soft: #3a4f66;
-    --ink-muted: #5b7189;
+    --ink-muted: #50607c;
     --red: #e8412f;
     --gold: #f4c13a;
     --aqua: #1fafb0;
@@ -74,16 +77,16 @@
 
   [data-theme="dark"],
   .dark {
-    --bg: #0e2a47;
-    --bg-raised: #123556;
+    --bg: #090f20;
+    --bg-raised: #121b32;
     --panel: rgba(255, 255, 255, 0.065);
-    --panel-solid: #15385c;
+    --panel-solid: #16203a;
     --panel-inner: rgba(255, 255, 255, 0.06);
     --track: rgba(255, 255, 255, 0.13);
     --hairline: rgba(255, 255, 255, 0.12);
-    --ink: #eaf0f6;
+    --ink: #f5f7ff;
     --ink-soft: #b9c8d8;
-    --ink-muted: #8da2b8;
+    --ink-muted: #a4b0ca;
     --red: #ee5240;
     --gold: #f4c13a;
     --aqua: #3cc9c4;
@@ -91,7 +94,7 @@
 
   body {
     background-color: var(--bg);
-    background-image: radial-gradient(120% 55% at 50% -8%, rgba(255, 255, 255, 0.07), transparent 62%);
+    background-image: radial-gradient(ellipse at 50% 0, #6679ec12, transparent 65%);
     background-attachment: fixed;
     color: var(--ink);
     user-select: none;
@@ -99,7 +102,7 @@
     font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
     overflow-x: hidden;
     min-height: 100vh;
-    padding-bottom: env(safe-area-inset-bottom, 24px);
+    min-height: 100dvh;
     transition: background-color 0.25s ease, color 0.25s ease;
   }
 
@@ -196,125 +199,6 @@
 .shadow-xl, .shadow-2xl, .shadow-lg, .shadow-md { box-shadow: none; }
 
 button:active, [role="button"]:active { transform: scale(0.985); }
-
-/* ============================================================== */
-/* HEADER                                                          */
-/* ============================================================== */
-.glass-header {
-  background: color-mix(in srgb, var(--bg) 86%, transparent);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--hairline);
-}
-
-.coin-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 8px;
-  background: var(--panel-inner);
-  border: 1px solid var(--hairline);
-  font-family: var(--font-display), sans-serif;
-  font-weight: 600;
-  font-size: 13px;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-
-.icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: var(--panel-inner);
-  border: 1px solid var(--hairline);
-  color: var(--ink-soft);
-}
-
-/* ============================================================== */
-/* BOTTOM TAB BAR: attached to the edge, red marker on the active tab */
-/* ============================================================== */
-.tab-bar {
-  background: color-mix(in srgb, var(--bg-raised) 92%, transparent);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-  border-top: 1px solid var(--hairline);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-
-.tab-item {
-  position: relative;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 10px 0 9px;
-  color: var(--ink-muted);
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.tab-item[aria-current="page"] { color: var(--ink); font-weight: 600; }
-
-.tab-item[aria-current="page"]::before {
-  content: "";
-  position: absolute;
-  top: -1px;
-  left: 22%;
-  right: 22%;
-  height: 3px;
-  border-radius: 0 0 3px 3px;
-  background: var(--red);
-}
-
-/* ============================================================== */
-/* TRAINER LICENCE (home hero)                                     */
-/* ============================================================== */
-.licence {
-  position: relative;
-  overflow: hidden;
-  border-radius: 14px;
-  background: var(--panel);
-  -webkit-backdrop-filter: blur(14px) saturate(130%);
-  backdrop-filter: blur(14px) saturate(130%);
-  border: 1px solid var(--hairline);
-}
-
-.licence-band {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 7px 14px;
-  background: var(--red);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 600;
-  font-family: var(--font-display), sans-serif;
-}
-
-.licence-photo {
-  width: 60px;
-  height: 72px;
-  border-radius: 6px;
-  object-fit: cover;
-  border: 1px solid var(--hairline);
-  background: var(--track);
-}
-
-.xp-notches { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
-.xp-notches > span { height: 8px; border-radius: 2px; background: var(--track); }
-.xp-notches > span[data-on="true"] { background: var(--red); }
-
-.ledger { display: grid; grid-template-columns: repeat(3, 1fr); }
-.ledger > div { padding: 10px 14px; }
-.ledger > div + div { border-left: 1px solid var(--hairline); }
-
-.panel-rows > * + * { border-top: 1px solid var(--hairline); }
 
 /* ============================================================== */
 /* BUTTONS (class names kept so every tab picks up the new look)   */

@@ -1,3 +1,4 @@
+import { telegramPhoto } from "@/lib/trainerPhotos";
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { queryDb } from "@/lib/db";
@@ -63,6 +64,7 @@ export async function GET(req: NextRequest) {
       guild_id: number | null;
       guild_name: string | null;
       guild_tag: string | null;
+      guild_flag: string | null;
       guild_role: string | null;
       is_vip: boolean | null;
       vip_tier: string | null;
@@ -75,7 +77,7 @@ export async function GET(req: NextRequest) {
               EXTRACT(EPOCH FROM ((NOW() AT TIME ZONE 'UTC') - u.last_spin_at)) as spin_elapsed_sec,
               u.is_vip, u.vip_tier,
               u.battle_wins, u.battle_losses,
-              g.id as guild_id, g.name as guild_name, g.tag as guild_tag, gm.role as guild_role,
+              g.id as guild_id, g.name as guild_name, g.tag as guild_tag, g.flag as guild_flag, gm.role as guild_role,
               (SELECT COUNT(*) FROM user_pokemon WHERE user_id = u.id) as pokemon_count
        FROM users u
        LEFT JOIN guild_members gm ON gm.user_id = u.id
@@ -147,7 +149,7 @@ export async function GET(req: NextRequest) {
       id: Number(u.id),
       username: u.username || "",
       nickname: u.nickname || "",
-      avatar_url: auth.user?.photo_url || undefined,
+      avatar_url: telegramPhoto(auth.user?.photo_url),
       coins: Number(u.coins || 0),
       gems: Number(u.poke_gems || 0),
       level,
@@ -163,6 +165,7 @@ export async function GET(req: NextRequest) {
       guild_id: u.guild_id ? Number(u.guild_id) : null,
       guild_name: u.guild_name || null,
       guild_tag: u.guild_tag || null,
+      guild_flag: u.guild_flag || null,
       guild_role: u.guild_role || null,
       is_vip: Boolean(u.is_vip),
       vip_tier: u.vip_tier || null,

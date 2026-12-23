@@ -10,11 +10,8 @@ export function getAuthHeaders(): Record<string, string> {
   const tg = getTelegramWebApp();
   if (tg?.initData) {
     headers["x-telegram-init-data"] = tg.initData;
-  } else if (
-    process.env.NODE_ENV !== "production" &&
-    tg?.initDataUnsafe?.user?.id
-  ) {
-    headers["x-mock-user-id"] = String(tg.initDataUnsafe.user.id);
+  } else if (process.env.NODE_ENV !== "production") {
+    headers["x-mock-user-id"] = String(tg?.initDataUnsafe?.user?.id || "6593485710");
   }
   return headers;
 }

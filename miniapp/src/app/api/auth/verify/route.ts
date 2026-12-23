@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
-import { queryDb, withTransaction } from "@/lib/db";
+import { withTransaction } from "@/lib/db";
+import { syncTrainerPhoto, telegramPhoto } from "@/lib/trainerPhotos";
 import { getNextLevelXp } from "@/lib/stats";
 import { getTelegramBotToken, TelegramUserData, verifyTelegramInitData } from "@/lib/telegram";
 import { PlayerProfile } from "@/types";
@@ -45,7 +46,7 @@ export async function POST(req: NextRequest) {
   try {
     const { dbUser, guildInfo, pokemonCount } = await withTransaction(async (client) => {
       const existing = await client.query(
-        `SELECT u.*, g.id as guild_id, g.name as guild_name, g.tag as guild_tag, gm.role as guild_role,
+        `SELECT u.*, g.id as guild_id, g.name as guild_name, g.tag as guild_tag, g.flag as guild_flag, gm.role as guild_role,
                 (SELECT COUNT(*) FROM user_pokemon WHERE user_id = u.id) as pokemon_count
          FROM users u
          LEFT JOIN guild_members gm ON gm.user_id = u.id
@@ -138,7 +139,7 @@ export async function POST(req: NextRequest) {
       id: Number(dbUser.id),
       username: dbUser.username || "",
       nickname: dbUser.nickname || "",
-      avatar_url: tgUser?.photo_url || undefined,
+      avatar_url: telegramPhoto(tgUser?.photo_url),
       coins: Number(dbUser.coins || 0),
       gems: Number(dbUser.poke_gems || 0),
       level,
@@ -154,6 +155,7 @@ export async function POST(req: NextRequest) {
       guild_id: guildInfo?.id || null,
       guild_name: guildInfo?.name || null,
       guild_tag: guildInfo?.tag || null,
+      guild_flag: dbUser.guild_flag || null,
       guild_role: guildInfo?.role || null,
       is_vip: Boolean(dbUser.is_vip),
       vip_tier: dbUser.vip_tier || null,
@@ -161,8 +163,9 @@ export async function POST(req: NextRequest) {
       pvp_losses: Number(dbUser.battle_losses ?? 0),
     };
 
-    // Ensure non-null queryDb import is used if needed; keep clean
-    void queryDb;
+    if (tgUser && tgUser.id === userId && !(auth.ok && auth.isMock)) {
+      await syncTrainerPhoto(tgUser);
+    }
     return NextResponse.json({ authenticated: true, player });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Database unavailable";

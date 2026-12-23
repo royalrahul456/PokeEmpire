@@ -1,0 +1,113 @@
+.empire-launch {
+  min-height:100vh;min-height:100dvh;display:grid;justify-items:center;align-content:center;
+  gap:14px;text-align:center;padding:24px;color:#123564;
+  background:radial-gradient(ellipse at 50% 38%,#fff 2%,transparent 56%),
+    linear-gradient(145deg,#a0d6ff,#eefaff 56%,#ffe6ac)
+}
+.dark .empire-launch {
+  color:#eaf6ff;background:radial-gradient(circle at 50% 40%,#1159bf80,transparent 44%),
+    linear-gradient(#04112bb3,#050c20ed),url('/starlight.webp') center/cover
+}
+.launch-orbit {
+  width:160px;aspect-ratio:1;display:grid;place-items:center;position:relative;border-radius:50%;
+  background:linear-gradient(135deg,#ffffff50,#68baff14);box-shadow:inset 0 1px #fffe,0 8px 60px #349dff4d
+}
+.launch-orbit img {width:100px;height:100px;object-fit:contain;filter:drop-shadow(0 7px 9px #00339844)}
+.launch-orbit::before,.launch-orbit::after,.profile-id .profile-medallion::before {
+  content:"";position:absolute;inset:-6px;padding:2px;border-radius:50%;pointer-events:none;
+  background:conic-gradient(from 24deg,transparent 12%,#54daff 30%,white 32%,transparent 33% 66%,#ffcc59 83%,transparent 84%);
+  mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude
+}
+.launch-orbit::after {inset:-14px;opacity:.6;rotate:120deg;padding:1px}
+.empire-launch h1 {font-weight:850;letter-spacing:-.05em;font-size:36px;margin-top:10px}
+.empire-launch h1 b {color:#115bd2}
+.dark .empire-launch h1 b {color:#ffd572}
+.launch-track {width:min(208px,70vw);height:4px;background:#79acdb42;border-radius:10px;overflow:hidden}
+.launch-track i {display:block;width:100%;height:100%;background:linear-gradient(95deg,#138cff,#77edff,#ffcf59);border-radius:inherit}
+.empire-launch p {font-size:14px;opacity:.83}
+.profile-id[data-frame=silver] {--metal:#bad5f5;--speed:12s}
+.profile-id[data-frame=gold] {--metal:#ffcd43;--speed:8s}
+.profile-id[data-frame=aurora] {--metal:#32ffd8;--speed:5s}
+.profile-id .profile-medallion::before {
+  inset:-3px;padding:4px;
+  background:conic-gradient(transparent 2%,var(--metal) 16%,white 19%,transparent 21% 53%,var(--metal) 66%,white 69%,transparent 70%)
+}
+.profile-id .profile-cover::after {
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(circle at 82% 50%,color-mix(in srgb,var(--tone,transparent) 65%,transparent),transparent 44%),
+    radial-gradient(ellipse at 100% 100%,var(--edge,transparent),transparent 55%)
+}
+.trainer-shell .collection .specimen,.trainer-shell .dex-grid button {
+  background:radial-gradient(ellipse at 12% 15%,color-mix(in srgb,var(--tone) 29%,transparent),transparent 70%),
+    radial-gradient(ellipse at 98% 100%,color-mix(in srgb,var(--edge) 20%,transparent),transparent 55%),var(--glass);
+  border:1px solid color-mix(in srgb,var(--tone) 32%,var(--rim));
+  box-shadow:0 7px 18px #071a4610,inset 0 1px #fff5;border-radius:20px;
+}
+.specimen .field-notes {padding:0 15px 16px}
+.trainer-shell :is(.pe-pane,.specimen,.profile-cover,.rank-path,.tab-bar) {position:relative;isolation:isolate}
+.trainer-shell .profile-id .profile-cover::after {z-index:-1}
+.trainer-shell .profile-id .profile-medallion {overflow:visible}
+.trainer-shell .level-pop {pointer-events:none;max-width:min(90vw,380px);text-align:center}
+.trainer-shell :is(.pe-pane,.specimen,.profile-cover,.rank-path)::before {
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(112deg,transparent 42%,#fff1 46%,#ffffff38 49%,#fff1 51%,transparent 57%) 100% 0/280% 100%;
+  box-shadow:inset 0 1px 0 #ffffff52,inset 1px 0 #ffffff21
+}
+.tab-glider {
+  pointer-events:none;position:absolute;bottom:3px;left:0;height:3px;width:var(--track-width,0);
+  transform:translateX(var(--track-left,0));background:linear-gradient(90deg,transparent 15%,#399fff 35%,#ffcc56 60%,transparent 85%);
+  filter:drop-shadow(0 -2px 4px #269dff)
+}
+.species-intro {position:relative;isolation:isolate}
+.species-intro[data-reveal=true]::before {
+  content:"";position:absolute;inset:0;margin:auto;width:135px;height:135px;z-index:-1;
+  background:repeating-conic-gradient(var(--tone) 0deg,transparent 9deg 24deg);
+  mask-image:radial-gradient(circle,#000,transparent 68%);opacity:.38
+}
+@keyframes pe-spin {to{transform:rotate(360deg)}}
+@keyframes pe-travel {from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+@keyframes pe-shine {0%,66%{background-position:100% 0}100%{background-position:0 0}}
+@keyframes pe-arrive {from{opacity:.25;transform:translateY(9px) scale(.992)}to{opacity:1;transform:none}}
+@keyframes pe-rise {0%{transform:translateY(2px) scale(.86)}60%{transform:translateY(-3px) scale(1.12)}100%{transform:none}}
+@keyframes pe-reveal {0%{opacity:0;transform:scale(.7);filter:brightness(3)}70%{transform:scale(1.05)}100%{opacity:1;transform:none;filter:none}}
+@media(prefers-reduced-motion:no-preference) {
+  .empire-launch[data-motion=true] .launch-orbit::before {animation:pe-spin 4s linear infinite}
+  .empire-launch[data-motion=true] .launch-orbit::after {animation:pe-spin 7s linear reverse infinite}
+  .empire-launch[data-motion=true] .launch-track i {width:40%;animation:pe-travel 1.65s ease-in-out infinite}
+  .trainer-shell[data-motion=true] .profile-medallion::before {animation:pe-spin var(--speed,8s) linear infinite}
+  .trainer-shell[data-motion=true] :is(.profile-cover,.rank-path,section.pe-pane,.specimen[open])::before {animation:pe-shine 9s ease-in-out infinite}
+  .trainer-shell[data-motion=true] section.pe-pane:nth-child(odd)::before {animation-delay:-4s}
+  .trainer-shell[data-motion=true] .tab-glider {transition:transform .4s cubic-bezier(.22,.93,.35,1.14),width .3s}
+  .trainer-shell[data-motion=true] .tab-item[aria-current=page] :is(svg,.trainer-avatar) {animation:pe-rise .36s ease-out}
+  .trainer-shell[data-motion=true]:not([data-view=battle]) .trainer-main {animation:pe-arrive .29s ease-out}
+  .trainer-shell[data-motion=true] .species-intro[data-reveal=true] img {animation:pe-reveal .65s ease-out}
+  .trainer-shell[data-motion=true] .species-intro[data-reveal=true]::before {animation:pe-spin 2.6s ease-out}
+  .trainer-shell[data-motion=true] :is(.specimen,.dex-grid button) {transition:transform .28s ease-out,box-shadow .22s}
+  .trainer-shell[data-motion=true] :is(.specimen:not([open]),.dex-grid button)[data-tilt=on] {
+    transform:perspective(760px) rotateX(var(--pitch)) rotateY(var(--yaw)) translateY(-2px);
+    transition:transform .09s linear;
+    box-shadow:0 12px 24px #071a4624,inset 0 1px 1px #fff9
+  }
+  .trainer-shell[data-motion=true] [data-tilt=on]:not([open])::before {
+    background:radial-gradient(ellipse at var(--beam) 0,#ffffff59,transparent 55%)
+  }
+}
+.trainer-shell[data-motion=false] .dex-grid button:hover {transform:none}
+.guild-check[data-tier=aurora] {box-shadow:inset 0 0 0 2px #51ccdc,0 0 16px #9179ff44}
+.guild-check[data-tier=gold] {box-shadow:inset 0 0 0 2px #edb64b}
+.shared-info,.shared-card .profile-cover {padding:16px}
+.shared-card .profile-cover {color:white;text-shadow:0 1px 5px #001a49;overflow-wrap:anywhere}
+.compare {margin:12px 0}
+.versus,.compare-row,.streak-week {display:grid;text-align:center;gap:8px;font-size:13px}
+.versus {grid-template-columns:repeat(2,minmax(0,1fr));margin:10px 0}
+.versus>div {display:grid;justify-items:center;gap:6px;padding:6px;border-radius:16px;background:radial-gradient(circle,color-mix(in srgb,var(--tone) 35%,transparent),transparent)}
+.versus select {min-width:0}
+.compare-row {grid-template-columns:1fr 90px 1fr;border-top:1px solid var(--line);padding:6px}
+.compare-row [data-best=true] {color:var(--accent)}
+.streak-week {grid-template-columns:repeat(7,minmax(0,1fr));grid-column:1/-1;gap:5px;margin-block:6px}
+.streak-week span {padding:6px 0;border:1px solid var(--line);border-radius:12px;font-variant-numeric:tabular-nums;background:var(--panel-inner)}
+.streak-week [data-hit=true] {color:#512e07;background:linear-gradient(#ffedaf,#ffbc47)}
+.trainer-shell[data-lite=true] :is(.pe-pane,.specimen,.tab-bar,.trainer-header,.rank-path,.profile-id) {backdrop-filter:none;box-shadow:none;background-color:var(--panel-solid)}
+.trainer-shell[data-lite=true] .night-sky :is(i,svg,.sky-weather){display:none}
+.dex-loading {height:240px;background:linear-gradient(110deg,var(--panel-inner) 15%,#ffffff4a 48%,var(--panel-inner) 80%) 0 0/250% 100%;border-radius:18px;display:grid;place-items:center}
+@media(prefers-reduced-motion:no-preference){.trainer-shell[data-motion=true] .dex-loading{animation:pe-shine 1.6s infinite}}

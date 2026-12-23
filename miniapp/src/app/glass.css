@@ -1,0 +1,143 @@
+/* Original trainer surfaces inspired by https://github.com/themesberg/glass-ui */
+.wordmark .trainer-avatar { width: 32px; font-size: 15px; }
+.trainer-header .wordmark .trainer-avatar img { width: 100%; display: block; }
+.tab-item .trainer-avatar { width: 22px; border-width: 1px; font-size: 12px; }
+@media (max-width: 393px) {
+  .wordmark:has(.trainer-avatar) { gap: 5px; font-size: 17px; }
+  .wordmark .trainer-avatar { width: 27px; }
+}
+@media (max-width: 365px) {
+  .wordmark:has(.trainer-avatar) > span:last-child { display: none; }
+}
+.trainer-shell[data-view] {
+  --glass: #ffffff59;
+  --rim: #ffffffbd;
+  --shine: #ffffff61;
+  --depth: #17498c1f;
+  --dock: #f5fbffad;
+  --ink-muted: #314969;
+  --line: #24559430;
+  --accent: #143f9c;
+  --positive: #006255;
+}
+.dark .trainer-shell[data-view] {
+  --glass: #0b1b4354;
+  --rim: #a0d6ff59;
+  --shine: #d9f2ff25;
+  --depth: #01071d47;
+  --dock: #071536b8;
+  --ink-muted: #c0d6f4;
+  --line: #9ec8ff38;
+  --accent: #94d8ff;
+  --positive: #79ffe2;
+}
+
+/* Keep the illustrated landscape behind the glass, independent of scroll. */
+.night-sky {
+  display: block;
+  --peaks: #95c7ec;
+  --ridge: #89c2e1;
+  --valley: #82ced5;
+  --near: #75c7bd;
+  background:
+    radial-gradient(circle at 80% 19%, #fffde7 0 4vmin, #fff2bd94 4.3vmin, transparent 25vmin),
+    linear-gradient(157deg, #8ac9ff, #c9efff 42%, #fff2da 71%);
+}
+.dark .night-sky {
+  --peaks: #355995;
+  --ridge: #193776;
+  --valley: #0d2452;
+  --near: #071332;
+  background:
+    radial-gradient(ellipse at 0 34%, #005bba99, transparent 48%),
+    radial-gradient(ellipse at 93% 43%, #7340c996, transparent 52%),
+    linear-gradient(#040e26, #112964 53%, #285b9b 72%);
+}
+.horizon {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 49%;
+  mask-image: linear-gradient(#000b, black 60%);
+}
+html:not(.dark) .night-sky::before,
+html:not(.dark) .night-sky::after {
+  opacity: .86;
+  background:
+    radial-gradient(ellipse 22% 5% at 12% 23%, white, transparent),
+    radial-gradient(ellipse 19% 8% at 0 20%, white, transparent),
+    radial-gradient(ellipse 26% 7% at 85% 42%, white, transparent),
+    radial-gradient(ellipse 16% 6% at 99% 39%, white, transparent),
+    radial-gradient(ellipse 34% 9% at 12% 58%, white, transparent);
+}
+html:not(.dark) .night-sky::after { inset: -15% -20% 12%; opacity: .52; }
+html:not(.dark) .night-sky i {
+  width: 9px;
+  height: 15px;
+  rotate: 32deg;
+  border-radius: 100% 0;
+  background: linear-gradient(58deg, #36a998, #bde364);
+}
+@keyframes breeze {
+  from { transform: translateX(-5%); }
+  to { transform: translateX(6%); }
+}
+@keyframes leaf {
+  0% { translate: -10vw -15vh; }
+  12%, 75% { opacity: .8; }
+  50% { translate: 6vw 3vh; transform: rotate(100deg); }
+  100% { translate: -3vw 23vh; transform: rotate(245deg); opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.dark) .night-sky::before { animation: breeze 12s ease-in-out infinite alternate; }
+  html:not(.dark) .night-sky::after { animation: breeze 17s ease-in-out infinite alternate-reverse; }
+  html:not(.dark) .night-sky i { animation-name: leaf; }
+  .trainer-shell[data-motion=true] .horizon path { transition: fill .42s ease; }
+}
+
+/* Repeated list rows use a tint only. Keep blur layers on the main panels. */
+.trainer-shell[data-view] :is(
+  .balance, .theme-toggle, .duel-pane, .duel-slots button, .daily, .destinations button, .quest-list, .search-field,
+  .specimen, .rank-list, .rank-filters, .theme-mode, .effects-settings, .profile-id,
+  .trainer-stats, .guild-banner, .guild-intro, .guild-row, .tab-bar
+) {
+  background:
+    radial-gradient(ellipse at 25% 0, var(--glow, transparent), transparent 75%),
+    linear-gradient(128deg, var(--shine), transparent 39%, transparent 78%, var(--shine)),
+    var(--glass);
+  border-color: var(--rim);
+  box-shadow: inset 0 1px 0 var(--shine), inset 0 -1px 0 #fff1, 0 7px 22px var(--depth);
+}
+.trainer-shell[data-view] :is(
+  .duel-pane, .duel-slots button, .daily, .destinations button, .quest-list, .search-field, .rank-list, .rank-filters,
+  .theme-mode, .effects-settings, .profile-id, .trainer-stats, .guild-banner,
+  .guild-intro, .tab-bar, .specimen[open]
+) {
+  -webkit-backdrop-filter: saturate(135%) blur(10px);
+  backdrop-filter: saturate(135%) blur(10px);
+}
+.trainer-shell .daily { --glow: #b887ff4d; }
+.trainer-shell .destinations button {
+  --glow: color-mix(in srgb, var(--tint) 25%, transparent);
+}
+.trainer-shell .specimen[data-shiny=true] { --glow: #ffc42d47; --rim: #ffc343b8; }
+.trainer-shell .specimen[open], .trainer-shell .search-field:focus-within {
+  --rim: var(--accent);
+}
+.trainer-shell[data-view] .trainer-nav { background: transparent; }
+.trainer-shell[data-view] .tab-bar {
+  --glass: var(--dock);
+  border: 1px solid var(--rim);
+}
+@media (min-width: 860px) {
+  .trainer-shell[data-view] .tab-bar { padding: 4px; border-radius: 18px; }
+}
+@media (hover: hover) {
+  .trainer-shell .destinations button:hover { --rim: var(--tint); }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root .trainer-shell[data-view] { --glass: var(--surface); --dock: var(--surface); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root .trainer-shell[data-view] { --glass: var(--surface); --dock: var(--surface); }
+}

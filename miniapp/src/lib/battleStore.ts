@@ -226,9 +226,8 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export async function createBattleWithEscrow(
+export async function createFriendlyBattle(
   userId: number,
-  bet: number,
   buildSession: (client: PoolClient | null) => Promise<PvpDuelSession>
 ): Promise<
   | { ok: true; battle: PvpDuelSession; resumed: boolean; player: PlayerSnapshot | null }
@@ -246,13 +245,6 @@ export async function createBattleWithEscrow(
         };
       }
       const player = getOrCreateDevPlayer(userId);
-      if (bet > 0) {
-        if (player.coins < bet) {
-          return { ok: false, status: 400, error: "Not enough coins" };
-        }
-        player.coins -= bet;
-        DEV_USER_BALANCES.set(userId, player);
-      }
       const session = await buildSession(null);
       DEV_BATTLE_STORE.set(session.battle_id, {
         row: {
@@ -319,26 +311,6 @@ export async function createBattleWithEscrow(
             };
           }
 
-          if (bet > 0) {
-            const escrowRes = await client.query<{ coins: number }>(
-              `UPDATE users
-               SET coins = coins - $1
-               WHERE id = $2 AND coins >= $1
-               RETURNING coins`,
-              [bet, userId]
-            );
-            if (escrowRes.rows.length === 0) {
-              return { ok: false as const, status: 400, error: "Not enough coins" };
-            }
-            await recordTransaction(
-              client,
-              userId,
-              -bet,
-              "PVP_BET",
-              `Ghost Duel Wager (${bet.toLocaleString()} coins)`
-            );
-          }
-
           const session = await buildSession(client);
           await client.query(
             `INSERT INTO miniapp_pvp_battles (battle_id, user_id, state, status, settled, turn)
@@ -401,11 +373,7 @@ export async function settleBattleInTx(
   finalState: PvpDuelSession
 ): Promise<{ settledNow: boolean; player: PlayerSnapshot | null }> {
   const isVictory = finalState.status === "VICTORY";
-  let payoutCoins = isVictory
-    ? finalState.bet > 0
-      ? finalState.bet * 2
-      : FRIENDLY_DUEL_PAYOUT
-    : 0;
+  let payoutCoins = isVictory ? FRIENDLY_DUEL_PAYOUT : 0;
   let addedXp = isVictory ? 150 : 25;
 
   if (!client && shouldUseMemoryFallback()) {
@@ -418,8 +386,7 @@ export async function settleBattleInTx(
       const key = getUtcDayKey(userId);
       const winsToday = DEV_DAILY_WINS.get(key) ?? 0;
       if (winsToday >= DAILY_REWARDED_PVP_WIN_CAP) {
-        // Return player's own stake if bet > 0; withhold opponent half & XP bonus
-        payoutCoins = finalState.bet > 0 ? finalState.bet : 0;
+        payoutCoins = 0;
         addedXp = 0;
         finalState.reward_capped = true;
         finalState.rewards = { coins: payoutCoins, xp: 0 };
@@ -469,8 +436,7 @@ export async function settleBattleInTx(
     );
     const rewardedWins = Number(dailyRes.rows[0]?.rewarded_wins ?? 0);
     if (rewardedWins >= DAILY_REWARDED_PVP_WIN_CAP) {
-      // Return player's own stake if bet > 0; withhold opponent half & XP bonus
-      payoutCoins = finalState.bet > 0 ? finalState.bet : 0;
+      payoutCoins = 0;
       addedXp = 0;
       finalState.reward_capped = true;
       finalState.rewards = { coins: payoutCoins, xp: 0 };
@@ -513,6 +479,12 @@ export async function settleBattleInTx(
   );
 
   if (userRes.rows.length > 0) {
+    // Restore any legacy entry fee once, regardless of the outcome.
+    const fee = (finalState as PvpDuelSession & { bet?: number }).bet ?? 0;
+    if (Number.isSafeInteger(fee) && fee > 0) {
+      await client.query("UPDATE users SET coins = coins + $1 WHERE id = $2", [fee, userId]);
+      await recordTransaction(client, userId, fee, "PVP_REFUND", "Retired duel entry fee");
+    }
     const curLevel = Number(userRes.rows[0].trainer_level || 1);
     const curXp = Number(userRes.rows[0].trainer_xp || 0);
     const lvl = applyTrainerLevelUp(curLevel, curXp, addedXp);
@@ -533,7 +505,7 @@ export async function settleBattleInTx(
           userId,
           payoutCoins,
           "PVP_WIN",
-          `Won Ghost Duel Pot (${payoutCoins.toLocaleString()} coins)`
+          `Friendly duel bonus (${payoutCoins.toLocaleString()} coins)`
         );
       }
     } else {

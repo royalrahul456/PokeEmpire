@@ -1,3 +1,4 @@
+import { findCrest } from "@/lib/crests";
 import { NextRequest, NextResponse } from "next/server";
 import { recordTransaction } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
@@ -11,13 +12,15 @@ export async function POST(req: NextRequest) {
   const auth = await requireUser(req);
   if (!auth.ok) return auth.response;
 
-  let body: { name?: unknown; tag?: unknown };
+  let body: { name?: unknown; tag?: unknown; flag?: unknown };
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
+  const crest = findCrest(body.flag === undefined ? "shield" : String(body.flag));
+  if (!crest) return NextResponse.json({ error: "Choose a valid crest." }, { status: 400 });
   const cleanName = typeof body.name === "string" ? body.name.trim() : "";
   const cleanTag = typeof body.tag === "string" ? body.tag.trim().toUpperCase() : "";
 
@@ -75,10 +78,10 @@ export async function POST(req: NextRequest) {
       }
 
       const guildRes = await client.query<{ id: number; name: string; tag: string }>(
-        `INSERT INTO guilds (name, tag, owner_id, treasury, level, created_at)
-         VALUES ($1, $2, $3, 1000, 1, (NOW() AT TIME ZONE 'UTC'))
-         RETURNING id, name, tag`,
-        [cleanName, cleanTag, auth.userId]
+        `INSERT INTO guilds (name, tag, owner_id, treasury, level, flag, created_at)
+         VALUES ($1, $2, $3, 1000, 1, $4, (NOW() AT TIME ZONE 'UTC'))
+         RETURNING id, name, tag, flag`,
+        [cleanName, cleanTag, auth.userId, crest.id]
       );
 
       const guild = guildRes.rows[0];

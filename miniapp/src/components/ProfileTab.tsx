@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import Image from "next/image";
+import React, { useState } from "react";
+import { typeLight } from "./Prism";
 import { PlayerProfile, PokemonItem } from "@/types";
 import { getTelegramWebApp, triggerTelegramHaptic } from "@/lib/telegram";
 import { apiFetch } from "@/lib/api";
@@ -11,16 +13,25 @@ import {
   Crown,
   Gem,
   CheckCircle2,
-  ExternalLink,
   CreditCard,
   Tag,
   Edit3,
   X,
   Flame,
-  Coins
+  PawPrint,
+  Users,
 } from "lucide-react";
 
+import { useTheme } from "@/lib/themeContext";
+import { Social } from "./Community";
+import { TrainerExtras, useStyle } from "./TrainerExtras";
+import { EffectsSettings } from "./TrainerShell";
+import { GuildCrest, RankPath } from "./Insignia";
+import { Avatar } from "./TrainerUI";
+import { CoinIcon, GemIcon } from "./Icons";
+
 interface ProfileTabProps {
+  onCollection: () => void;
   player: PlayerProfile | null;
   roster: PokemonItem[];
   onRefreshPlayer: () => Promise<void>;
@@ -173,6 +184,8 @@ const VIP_PLANS: VipPlan[] = [
 ];
 
 const PRESET_TAGS = [
+  "✨ Shiny Hunter",
+  "⚔️ Pokémon Champion",
   "⚡ Pokémon Master",
   "👑 League Champion",
   "🌟 Elite Four Trainer",
@@ -190,37 +203,21 @@ const PRESET_TAGS = [
 export const ProfileTab: React.FC<ProfileTabProps> = ({
   player,
   roster,
+  onCollection,
   onRefreshPlayer,
 }) => {
+  const style = useStyle(player, roster);
+  const { theme, setTheme } = useTheme();
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState<string | null>(null);
   const [successItem, setSuccessItem] = useState<{ title: string; subtitle: string } | null>(null);
 
   // Custom Pokémon Tag state (Default: Pokémon Master)
-  const [userTag, setUserTag] = useState<string>("⚡ Pokémon Master");
+  const userTag=style.tag;
   const [isTagModalOpen, setIsTagModalOpen] = useState(false);
   const [customTagInput, setCustomTagInput] = useState("");
 
-  // Telegram profile photo detection
-  const [telegramPhoto, setTelegramPhoto] = useState<string | null>(null);
 
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const tg = getTelegramWebApp();
-      const photo = tg?.initDataUnsafe?.user?.photo_url;
-      if (photo) {
-        setTelegramPhoto(photo);
-      }
-      const savedTag = localStorage.getItem("pokeempire_user_tag");
-      if (savedTag && !savedTag.includes("Newbie") && !savedTag.includes("E-Rank") && !savedTag.includes("Swordsman")) {
-        setUserTag(savedTag);
-      } else {
-        setUserTag("⚡ Pokémon Master");
-        localStorage.setItem("pokeempire_user_tag", "⚡ Pokémon Master");
-      }
-    }, 0);
-    return () => clearTimeout(t);
-  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -232,10 +229,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
     const finalTag = tagToSave.trim();
     if (!finalTag) return;
     triggerTelegramHaptic("success");
-    setUserTag(finalTag);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("pokeempire_user_tag", finalTag);
-    }
+    style.setTag(finalTag);
     setIsTagModalOpen(false);
     showToast(`✅ Trainer tag updated to: ${finalTag}`);
   };
@@ -328,11 +322,8 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   const userStreak = player?.current_streak ?? 0;
   const userGems = player?.gems ?? 0;
 
-  // Active avatar (Telegram real photo first, then player avatar, then fallback)
-  const avatarSrc = telegramPhoto || player?.avatar_url || "/profile-avatar.png";
-
   return (
-    <div className="space-y-4 pb-32 animate-fade-in relative">
+    <div className="trainer-section space-y-4 relative">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 w-11/12 max-w-sm px-4 py-3 rounded-2xl bg-slate-900/90 dark:bg-slate-800/95 shadow-2xl border border-white/10 text-center text-xs font-bold text-white animate-fade-in backdrop-blur-xl">
@@ -373,7 +364,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
       {/* ============================================================== */}
       {isTagModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fade-in">
-          <div className="liquid-glass-accent w-full max-w-sm rounded-2xl p-5 space-y-4 border border-white/10 relative shadow-2xl">
+          <div className="liquid-glass-accent w-full max-w-sm max-h-[85dvh] overflow-y-auto rounded-2xl p-5 space-y-4 border border-white/10 relative shadow-2xl">
             <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-white/10">
               <div className="flex items-center space-x-2">
                 <Tag className="w-4 h-4 text-violet-500" />
@@ -382,6 +373,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 </h3>
               </div>
               <button
+                aria-label="Close"
                 onClick={() => setIsTagModalOpen(false)}
                 className="p-1 rounded-full text-slate-400 hover:text-white hover:bg-white/10"
               >
@@ -404,7 +396,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                   className="flex-1 px-3.5 py-2 rounded-xl text-xs text-slate-900 dark:text-white bg-slate-100 dark:bg-[#1a1e2b] border border-slate-300 dark:border-white/10 outline-none placeholder:text-slate-500"
                 />
                 <button
-                  onClick={() => handleSaveTag(customTagInput)}
+                  data-sound="reveal" onClick={() => handleSaveTag(customTagInput)}
                   disabled={!customTagInput.trim()}
                   className="btn-violet px-4 py-2 rounded-xl text-xs font-bold disabled:opacity-50"
                 >
@@ -421,7 +413,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
               <div className="grid grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
                 {PRESET_TAGS.map((t) => (
                   <button
-                    key={t}
+                    key={t} data-sound="reveal"
                     onClick={() => handleSaveTag(t)}
                     className="p-2 rounded-xl text-[11px] font-semibold text-slate-700 dark:text-slate-200 bg-slate-100/80 dark:bg-white/5 hover:border-violet-500 border border-transparent active:scale-95 text-left truncate transition-all"
                   >
@@ -434,127 +426,51 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         </div>
       )}
 
-      {/* ============================================================== */}
-      {/* 1. TOP TRAINER PROFILE (Clean Native Telegram Avatar & Tags)   */}
-      {/* ============================================================== */}
-      <div className="flex flex-col items-center pt-3 pb-1 space-y-2 relative animate-slide-up">
-        {/* Telegram Profile Avatar with Clean Crisp Ring */}
-        <div className="relative group cursor-pointer" onClick={() => triggerTelegramHaptic("light")}>
-          <div className="w-24 h-24 rounded-full p-1 bg-slate-200 dark:bg-[#1a1e2b] border border-slate-300/60 dark:border-white/10 shadow-md flex items-center justify-center">
-            <div className="w-full h-full rounded-full overflow-hidden bg-slate-900">
-              <img
-                src={avatarSrc}
-                alt="Telegram Profile"
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = "/profile-avatar.png";
-                }}
-              />
-            </div>
+      <section className="profile-id" style={style.partner?typeLight(style.partner.types):undefined} data-cover={style.cover} data-frame={style.frame}>
+        <div className="profile-cover">
+          <span>Trainer ID</span>
+          <strong>#{player?.id}</strong>
+          {style.partner&&<span className="favorite"><Image unoptimized width={82} height={82} alt="" src={style.partner.image_url}/>{style.partner.nickname||style.partner.name}</span>}
+        </div>
+        <div className="profile-summary">
+          <div className="profile-medallion"><Avatar name={displayName} src={player?.avatar_url} />
+            {player?.guild_id && <GuildCrest flag={player.guild_flag}/>}
           </div>
-
-          {/* Green Live Online Dot */}
-          <div className="absolute bottom-1 right-1 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-white dark:border-[#0c0e14] shadow-sm" />
-        </div>
-
-        {/* Name and Handle */}
-        <div className="text-center space-y-0.5">
-          <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white flex items-center justify-center space-x-1">
-            <span>{displayName}</span>
-          </h2>
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            {displayUsername}
-          </p>
-        </div>
-
-        {/* Dynamic Pokémon Trainer Tags & Set Tag Action */}
-        <div className="flex flex-col items-center space-y-1.5 pt-1">
-          {/* Primary Customizable Tag */}
-          <button
-            onClick={() => {
-              triggerTelegramHaptic("light");
-              setCustomTagInput(userTag);
-              setIsTagModalOpen(true);
-            }}
-            className="px-3.5 py-1 rounded-full flex items-center space-x-1.5 bg-slate-100 dark:bg-[#181c26] border border-slate-200 dark:border-white/10 shadow-sm hover:scale-105 active:scale-95 transition-all"
-          >
-            <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-              {userTag}
-            </span>
-            <span className="text-[10px] text-violet-500 font-semibold flex items-center space-x-0.5">
-              <Edit3 className="w-2.5 h-2.5 inline" />
-              <span>Edit</span>
-            </span>
+          <div>
+            <h1>{displayName}</h1>
+            {player?.guild_name && <strong className="profile-guild">{player.guild_name}</strong>}
+            <p>{displayUsername} · Level {player?.level}</p>
+          </div>
+          <button data-sound="tap" aria-label={`Edit trainer tag, currently ${userTag}`} onClick={() => {
+            triggerTelegramHaptic("light");
+            setCustomTagInput(userTag);
+            setIsTagModalOpen(true);
+          }}>
+            {userTag}<Edit3 size={13} />
           </button>
-
-          {/* Secondary Pokémon Sub-Tags */}
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={() => handleSaveTag("✨ Shiny Hunter")}
-              className="px-3 py-0.5 rounded-full text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-[#181c26] border border-slate-200 dark:border-white/10 active:scale-95 transition-all flex items-center space-x-1"
-            >
-              <span>✨</span>
-              <span>Shiny Hunter</span>
-            </button>
-            <button
-              onClick={() => handleSaveTag("⚔️ Pokémon Champion")}
-              className="px-3 py-0.5 rounded-full text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-[#181c26] border border-slate-200 dark:border-white/10 active:scale-95 transition-all flex items-center space-x-1"
-            >
-              <span>⚔️</span>
-              <span>Pokémon Champion</span>
-            </button>
-          </div>
         </div>
+      </section>
+
+      <RankPath wins={player?.pvp_wins} />
+      <div className="trainer-stats">
+        <div><CoinIcon size={19} /><b className={userCoins >= 1e6 ? "long-value" : ""}>{userCoins.toLocaleString()}</b> Coins</div>
+        <div><GemIcon size={19} /><b className={userGems >= 1e6 ? "long-value" : ""}>{userGems.toLocaleString()}</b> PokéGems</div>
+        <button data-sound="slide" onClick={onCollection}><PawPrint size={19} /><b>{userPokemon.toLocaleString()}</b> Collection <ChevronRight size={14} /></button>
+        <div><Flame size={19} /><b>{userStreak}</b> Day streak</div>
       </div>
 
-      {/* ============================================================== */}
-      {/* 2. STATS GRID (Bank Removed, Pokémon Added, PokéGems & Coins)  */}
-      {/* ============================================================== */}
-      <div className="grid grid-cols-2 gap-3 pt-1">
-        {/* Card 1: Coins */}
-        <div className="bg-white dark:bg-[#141721] border border-slate-200 dark:border-white/[0.08] rounded-2xl p-4 flex flex-col justify-between shadow-sm active:scale-98 transition-transform cursor-default">
-          <div className="text-2xl font-black tracking-tight text-slate-900 dark:text-white font-mono">
-            {userCoins.toLocaleString()}
-          </div>
-          <div className="flex items-center space-x-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 mt-2">
-            <span>🪙</span>
-            <span>Coins</span>
-          </div>
-        </div>
-
-        {/* Card 2: PokeGems (Replaces removed Bank) */}
-        <div className="bg-white dark:bg-[#141721] border border-slate-200 dark:border-white/[0.08] rounded-2xl p-4 flex flex-col justify-between shadow-sm active:scale-98 transition-transform cursor-default">
-          <div className="text-2xl font-black tracking-tight text-sky-500 dark:text-sky-400 font-mono">
-            {userGems.toLocaleString()}
-          </div>
-          <div className="flex items-center space-x-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 mt-2">
-            <span>💎</span>
-            <span>PokéGems</span>
-          </div>
-        </div>
-
-        {/* Card 3: Pokémon (Renamed from Characters) */}
-        <div className="bg-white dark:bg-[#141721] border border-slate-200 dark:border-white/[0.08] rounded-2xl p-4 flex flex-col justify-between shadow-sm active:scale-98 transition-transform cursor-default">
-          <div className="text-2xl font-black tracking-tight text-slate-900 dark:text-white font-mono">
-            {userPokemon.toLocaleString()}
-          </div>
-          <div className="flex items-center space-x-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 mt-2">
-            <span>🐾</span>
-            <span>Pokémon</span>
-          </div>
-        </div>
-
-        {/* Card 4: Day streak */}
-        <div className="bg-white dark:bg-[#141721] border border-slate-200 dark:border-white/[0.08] rounded-2xl p-4 flex flex-col justify-between shadow-sm active:scale-98 transition-transform cursor-default">
-          <div className="text-2xl font-black tracking-tight text-amber-500 dark:text-amber-400 font-mono">
-            {userStreak}
-          </div>
-          <div className="flex items-center space-x-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 mt-2">
-            <span>🔥</span>
-            <span>Day streak</span>
-          </div>
-        </div>
+      <TrainerExtras style={style} roster={roster} title={label=>{style.setTag(label);showToast("Title equipped");}}/>
+      {player&&<Social player={player}/>}
+      <div className="theme-mode">
+        <strong>Theme</strong>
+        {(["light", "dark", "system"] as const).map(mode => (
+          <button data-sound="tap" key={mode} aria-pressed={theme === mode} onClick={() => setTheme(mode)}>
+            {mode === "system" ? "Auto" : mode === "dark" ? "Dark" : "Light"}
+          </button>
+        ))}
       </div>
+
+      <EffectsSettings />
 
       {/* ============================================================== */}
       {/* 3. INVITE FRIENDS SECTION                                      */}
@@ -563,13 +479,13 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-1">
           INVITE
         </span>
-        <div
+        <button
           onClick={handleInvite}
-          className="bg-white dark:bg-[#141721] border border-slate-200 dark:border-white/[0.08] rounded-2xl p-4 flex items-center justify-between cursor-pointer active:scale-98 transition-all shadow-sm group"
+          className="w-full text-left bg-white dark:bg-[#141721] border border-slate-200 dark:border-white/[0.08] rounded-2xl p-4 flex items-center justify-between cursor-pointer active:scale-98 transition-all shadow-sm group"
         >
           <div className="flex items-center space-x-3.5">
-            <div className="w-10 h-10 rounded-xl bg-violet-100 dark:bg-violet-950/70 text-violet-600 dark:text-violet-300 flex items-center justify-center text-lg shrink-0">
-              👥
+            <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-lg shrink-0">
+              <Users size={20} color="var(--accent)" />
             </div>
             <div>
               <h4 className="font-bold text-sm text-slate-900 dark:text-white">
@@ -581,7 +497,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             </div>
           </div>
           <ChevronRight className="w-5 h-5 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
-        </div>
+        </button>
       </div>
 
       {/* ============================================================== */}
@@ -651,7 +567,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                 {/* Pokemon Sprite with ambient glow and levitation */}
                 <div className="w-24 h-24 mx-auto relative flex items-center justify-center my-1">
                   <div className="absolute inset-0 rounded-full bg-violet-500/15 blur-xl group-hover:bg-violet-500/30 animate-pulse transition-colors" />
-                  <img
+                  <Image unoptimized width={96} height={96}
                     src={item.imageUrl}
                     alt={item.name}
                     className="w-full h-full object-contain filter drop-shadow-xl animate-float-shadow group-hover:scale-115 transition-transform duration-300 relative z-10"

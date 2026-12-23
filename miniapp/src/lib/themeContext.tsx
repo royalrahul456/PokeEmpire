@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ThemeMode } from "@/types";
 import { getTelegramWebApp } from "./telegram";
 
@@ -20,12 +20,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<ThemeMode>("system");
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("dark");
 
+  const modeRef = useRef<ThemeMode>("system");
+
   const applyTheme = (mode: ThemeMode) => {
+    modeRef.current = mode;
     let active: "light" | "dark" = "dark";
 
     if (mode === "system") {
       const tg = getTelegramWebApp();
-      if (tg?.colorScheme) {
+      if (tg?.initData && tg.colorScheme) {
         active = tg.colorScheme === "light" ? "light" : "dark";
       } else if (typeof window !== "undefined") {
         const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -52,9 +55,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       const tg = getTelegramWebApp();
       if (tg?.setHeaderColor) {
         try {
-          tg.setHeaderColor(active === "dark" ? "#0e2a47" : "#ffffff");
-          tg.setBackgroundColor(active === "dark" ? "#05040a" : "#f8f9ff");
-        } catch (e) {
+          const color = getComputedStyle(root).getPropertyValue("--bg").trim();
+          tg.setHeaderColor(color);
+          tg.setBackgroundColor(color);
+        } catch {
           // ignore
         }
       }
@@ -63,27 +67,24 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const saved = localStorage.getItem("pokeempire_theme") as ThemeMode | null;
-    const initialMode = saved || "system";
+    const initialMode = saved || "dark";
     const t = setTimeout(() => {
       setThemeState(initialMode);
       applyTheme(initialMode);
     }, 0);
 
-    // Listen to Telegram theme change
     const tg = getTelegramWebApp();
-    if (tg?.onEvent) {
-      const handleThemeChange = () => {
-        if (theme === "system") {
-          applyTheme("system");
-        }
-      };
-      tg.onEvent("themeChanged", handleThemeChange);
-      return () => {
-        clearTimeout(t);
-        tg.offEvent?.("themeChanged", handleThemeChange);
-      };
-    }
-    return () => clearTimeout(t);
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleThemeChange = () => {
+      if (modeRef.current === "system") applyTheme("system");
+    };
+    tg?.onEvent?.("themeChanged", handleThemeChange);
+    media.addEventListener?.("change", handleThemeChange);
+    return () => {
+      clearTimeout(t);
+      tg?.offEvent?.("themeChanged", handleThemeChange);
+      media.removeEventListener?.("change", handleThemeChange);
+    };
   }, []);
 
   const setTheme = (mode: ThemeMode) => {

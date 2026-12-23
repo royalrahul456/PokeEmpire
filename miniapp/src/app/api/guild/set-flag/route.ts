@@ -1,35 +1,9 @@
+import { findCrest } from "@/lib/crests";
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { queryDb } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
-
-const ALLOWED_FLAGS = new Set([
-  "shield",
-  "strawhat",
-  "phoenix",
-  "jedi_blue",
-  "jedi_grey",
-  "samurai",
-  "dragon",
-  "crown",
-  "wolf",
-  "lightning",
-  "skull",
-  "star",
-  "🛡️",
-  "🏴‍☠️",
-  "🔥",
-  "💠",
-  "⚔️",
-  "👹",
-  "🐉",
-  "👑",
-  "🐺",
-  "⚡",
-  "💀",
-  "⭐",
-]);
 
 export async function POST(req: NextRequest) {
   const auth = await requireUser(req);
@@ -47,8 +21,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid guildId" }, { status: 400 });
   }
 
-  const flagVal = String(body.flag || "").trim();
-  if (!ALLOWED_FLAGS.has(flagVal)) {
+  const flagVal = findCrest(String(body.flag || ""))?.id;
+  if (!flagVal) {
     return NextResponse.json(
       { error: "Invalid guild flag value." },
       { status: 400 }

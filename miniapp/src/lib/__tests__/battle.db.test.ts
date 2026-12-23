@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createBattleWithEscrow } from "../battleStore";
+import { createFriendlyBattle } from "../battleStore";
 import { getDbPool, queryDb } from "../db";
 import { PvpDuelSession } from "@/types";
 
@@ -13,7 +13,7 @@ function makeTestSession(battleId: string): PvpDuelSession {
     opponent_name: "Test Ghost",
     opponent_avatar: "/profile-avatar.png",
     mode: "ghost",
-    bet: 500,
+
     format_type: 3,
     player_team: [],
     opponent_team: [],
@@ -59,11 +59,11 @@ describe.skipIf(!hasTestDb)("battleStore real DB concurrency", () => {
     }
   });
 
-  it("handles 20 parallel matchmake calls with 1 battle and 1 escrow row", async () => {
+  it("handles 20 parallel matchmake calls with 1 battle and no entry fee row", async () => {
     let seq = 0;
     const results = await Promise.all(
       Array.from({ length: 20 }, () =>
-        createBattleWithEscrow(TEST_USER_ID, 500, async () => {
+        createFriendlyBattle(TEST_USER_ID, async () => {
           seq += 1;
           return makeTestSession(`db_test_20_${Date.now()}_${seq}`);
         })
@@ -80,14 +80,14 @@ describe.skipIf(!hasTestDb)("battleStore real DB concurrency", () => {
       `SELECT COUNT(*) as cnt FROM transaction_history WHERE user_id = $1 AND category = 'PVP_BET'`,
       [TEST_USER_ID]
     );
-    expect(Number(txRows[0].cnt)).toBe(1);
+    expect(Number(txRows[0].cnt)).toBe(0);
   }, 20000);
 
-  it("handles 60 parallel matchmake calls with 1 battle and 1 escrow row", async () => {
+  it("handles 60 parallel matchmake calls with 1 battle and no entry fee row", async () => {
     let seq = 0;
     const results = await Promise.all(
       Array.from({ length: 60 }, () =>
-        createBattleWithEscrow(TEST_USER_ID, 500, async () => {
+        createFriendlyBattle(TEST_USER_ID, async () => {
           seq += 1;
           return makeTestSession(`db_test_60_${Date.now()}_${seq}`);
         })
@@ -104,6 +104,6 @@ describe.skipIf(!hasTestDb)("battleStore real DB concurrency", () => {
       `SELECT COUNT(*) as cnt FROM transaction_history WHERE user_id = $1 AND category = 'PVP_BET'`,
       [TEST_USER_ID]
     );
-    expect(Number(txRows[0].cnt)).toBe(1);
+    expect(Number(txRows[0].cnt)).toBe(0);
   }, 25000);
 });

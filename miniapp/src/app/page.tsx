@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   BotQuest,
   mergePlayerSnapshot,
@@ -10,7 +10,10 @@ import {
   PokemonItem,
   PvpDuelSession,
 } from "@/types";
-import { CoinIcon } from "@/components/Icons";
+import { AccountScreen, TrainerHeader } from "@/components/TrainerUI";
+import { lazy, Suspense } from "react";
+const Collection = lazy(() => import("@/components/Collection").then(m=>({default:m.Collection})));
+import { RankPath } from "@/components/Insignia";
 import { Navigation } from "@/components/Navigation";
 import { HomeTab } from "@/components/HomeTab";
 import { BattleTab } from "@/components/BattleTab";
@@ -18,18 +21,17 @@ import { GuildTab } from "@/components/GuildTab";
 import { LeaderboardTab } from "@/components/LeaderboardTab";
 import { ProfileTab } from "@/components/ProfileTab";
 import { LoadingScreen } from "@/components/LoadingScreen";
-import { LiquidGlassScene } from "@/components/LiquidGlass";
+import { TrainerShell } from "@/components/TrainerShell";
 import { apiFetch, AuthBlockReason } from "@/lib/api";
 import {
   getTelegramWebApp,
   triggerTelegramHaptic,
 } from "@/lib/telegram";
-import { displayName, initial } from "@/lib/text";
-import { useTheme } from "@/lib/themeContext";
-import { Palette } from "lucide-react";
 
 export default function PokeEmpireMiniApp() {
-  const { theme, setTheme, resolvedTheme } = useTheme();
+  const [startDex, setStartDex] = useState(false);
+  const [collectionOpen, setCollectionOpen] = useState(false);
+  const [rosterError, setRosterError] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>("home");
   const [player, setPlayer] = useState<PlayerProfile | null>(null);
   const [quests, setQuests] = useState<BotQuest[]>([]);
@@ -43,27 +45,19 @@ export default function PokeEmpireMiniApp() {
   const [isBattleActionLoading, setIsBattleActionLoading] = useState(false);
   const [showForfeitConfirm, setShowForfeitConfirm] = useState(false);
   const [toastMessage, setToastMessage] = useState<string>("");
-  const [telegramPhoto, setTelegramPhoto] = useState<string | null>(null);
-  const [greeting, setGreeting] = useState<string>("Good morning");
 
-  // Dynamic Greeting based on time of day
-  useEffect(() => {
-    const updateGreeting = () => {
-      const hour = new Date().getHours();
-      if (hour >= 5 && hour < 12) {
-        setGreeting("Good morning");
-      } else if (hour >= 12 && hour < 17) {
-        setGreeting("Good afternoon");
-      } else if (hour >= 17 && hour < 22) {
-        setGreeting("Good evening");
-      } else {
-        setGreeting("Good night");
-      }
-    };
-    updateGreeting();
-    const interval = setInterval(updateGreeting, 60000);
-    return () => clearInterval(interval);
-  }, []);
+  const navigate = (tab: NavTab) => {
+    setCollectionOpen(false);
+    setActiveTab(tab);
+    window.scrollTo(0, 0);
+  };
+
+  const openCollection = (dex = false) => {
+    setStartDex(dex);
+    triggerTelegramHaptic("light");
+    setCollectionOpen(true);
+    window.scrollTo(0, 0);
+  };
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -74,10 +68,13 @@ export default function PokeEmpireMiniApp() {
   const loadUserData = useCallback(async () => {
     try {
       const res = await apiFetch(`/api/pokemon`);
-      if (!res.ok) return;
+      if (!res.ok) throw new Error("Collection unavailable");
       const data = await res.json();
-      if (data.roster) setRoster(data.roster);
+      if (!Array.isArray(data.roster)) throw new Error("Invalid collection");
+      setRoster(data.roster);
+      setRosterError(false);
     } catch (e) {
+      setRosterError(true);
       console.warn("Error loading user pokemon:", e);
     }
   }, []);
@@ -92,10 +89,7 @@ export default function PokeEmpireMiniApp() {
       const data = await res.json();
       if (data.player) {
         setServerError(false);
-        setPlayer((prev) => ({
-          ...data.player,
-          avatar_url: telegramPhoto || data.player.avatar_url || prev?.avatar_url,
-        }));
+        setPlayer(data.player);
       }
       if (Array.isArray(data.quests)) {
         setQuests(data.quests);
@@ -103,7 +97,7 @@ export default function PokeEmpireMiniApp() {
     } catch {
       setServerError(true);
     }
-  }, [telegramPhoto]);
+  }, []);
 
   const initApp = useCallback(async () => {
     setLoading(true);
@@ -116,8 +110,6 @@ export default function PokeEmpireMiniApp() {
       try {
         tg.expand();
         tg.ready();
-        tg.setHeaderColor(resolvedTheme === "dark" ? "#0e2a47" : "#edf2f7");
-        tg.setBackgroundColor(resolvedTheme === "dark" ? "#0e2a47" : "#edf2f7");
         initData = tg.initData || "";
       } catch (e) {
         console.warn("Telegram SDK initialization note:", e);
@@ -125,12 +117,6 @@ export default function PokeEmpireMiniApp() {
     }
 
     try {
-      const tgUser = tg?.initDataUnsafe?.user;
-      const tgPhoto = tgUser?.photo_url;
-      if (tgPhoto) {
-        setTelegramPhoto(tgPhoto);
-      }
-
       const authRes = await apiFetch("/api/auth/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -155,9 +141,6 @@ export default function PokeEmpireMiniApp() {
 
       const authData = await authRes.json();
       if (authData.player) {
-        if (tgPhoto) {
-          authData.player.avatar_url = tgPhoto;
-        }
         setPlayer(authData.player);
         await Promise.all([loadUserData(), refreshPlayer()]);
 
@@ -188,26 +171,43 @@ export default function PokeEmpireMiniApp() {
     } finally {
       setLoading(false);
     }
-  }, [loadUserData, refreshPlayer, resolvedTheme]);
+  }, [loadUserData, refreshPlayer]);
 
-  // 1. Initial Authentication & Telegram WebApp Initialization
+  // 1. Initial Authentication & Telegram WebApp Initialization (run once on mount)
+  const didInitRef = useRef(false);
   useEffect(() => {
+    if (didInitRef.current) return;
     const t = setTimeout(() => {
+      didInitRef.current = true;
       void initApp();
     }, 0);
     return () => clearTimeout(t);
   }, [initApp]);
 
+  const trainerId = player?.id;
+  const lastLevel = useRef(0);
+  const [levelUp,celebrate] = useState(0);
+  useEffect(()=>{
+    const level=player?.level??0;
+    const raised=lastLevel.current>0 && level>lastLevel.current;
+    lastLevel.current=level;
+    if(!raised)return;
+    const enter=setTimeout(()=>{ celebrate(level);triggerTelegramHaptic("success"); },0);
+    const leave=setTimeout(()=>celebrate(0),2900);
+    return ()=>{clearTimeout(enter);clearTimeout(leave);};
+  },[player?.level]);
+
   // 1b. Refresh player on focus (visibilitychange) and every 30s while open
   useEffect(() => {
     const onVisibility = () => {
-      if (document.visibilityState === "visible" && player) {
+      if (document.visibilityState === "visible" && trainerId) {
         void refreshPlayer();
+        void loadUserData();
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible" && player) {
+      if (document.visibilityState === "visible" && trainerId) {
         void refreshPlayer();
       }
     }, 30000);
@@ -215,7 +215,7 @@ export default function PokeEmpireMiniApp() {
       document.removeEventListener("visibilitychange", onVisibility);
       clearInterval(timer);
     };
-  }, [player, refreshPlayer]);
+  }, [trainerId, refreshPlayer, loadUserData]);
 
   useEffect(() => {
     const handler = (ev: Event) => {
@@ -266,10 +266,10 @@ export default function PokeEmpireMiniApp() {
       return () => {
         tg.BackButton?.offClick(handleBack);
       };
-    } else if (activeTab !== "home") {
+    } else if (collectionOpen || activeTab !== "home") {
       tg.BackButton.show();
       const handleBack = () => {
-        setActiveTab("home");
+        navigate(collectionOpen ? activeTab : "home");
       };
       tg.BackButton.onClick(handleBack);
       return () => {
@@ -278,7 +278,7 @@ export default function PokeEmpireMiniApp() {
     } else {
       tg.BackButton.hide();
     }
-  }, [battle, activeTab]);
+  }, [battle, activeTab, collectionOpen]);
 
   // Daily Claim
   const handleClaimDaily = async () => {
@@ -299,6 +299,7 @@ export default function PokeEmpireMiniApp() {
           coins: Number(data.coins ?? player.coins + (data.reward_coins || 0)),
           gems: Number(data.gems ?? player.gems + (data.reward_gems || 0)),
           can_claim_daily: false,
+          next_daily_seconds: 86400,
           current_streak: Number(data.current_streak ?? player.current_streak + 1),
           best_streak: Number(data.best_streak ?? player.best_streak),
         });
@@ -332,18 +333,13 @@ export default function PokeEmpireMiniApp() {
   };
 
   // Start Ghost / PvP Duel
-  const handleStartBattle = async (bet: number, customTeam?: PokemonItem[]) => {
+  const handleStartBattle = async (customTeam?: PokemonItem[]) => {
     if (!player || isBattleActionLoading) return;
     triggerTelegramHaptic("medium");
 
     const teamToSend = customTeam && customTeam.length > 0 ? customTeam : roster.slice(0, 3);
     if (teamToSend.length === 0) {
       showToast("⚠️ You need at least 1 Pokémon to battle!");
-      return;
-    }
-
-    if (bet > player.coins) {
-      showToast("⚠️ Insufficient coins for this wager!");
       return;
     }
 
@@ -355,7 +351,6 @@ export default function PokeEmpireMiniApp() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          bet,
           team_ids: teamToSend.map((m) => m.raw_id ?? m.id),
         }),
       });
@@ -472,197 +467,77 @@ export default function PokeEmpireMiniApp() {
     await dispatchBattleAction({ action_type: "forfeit" }, "Could not forfeit duel");
   };
 
-  if (notRegistered) {
-    const botUsername = process.env.NEXT_PUBLIC_BOT_USERNAME || "PokeEmpireBot";
-    const botUrl = `https://t.me/${botUsername}`;
-    const handleOpenBot = () => {
-      const tg = getTelegramWebApp();
-      if (tg?.openTelegramLink) {
-        tg.openTelegramLink(botUrl);
-      } else if (typeof window !== "undefined") {
-        window.open(botUrl, "_blank", "noopener,noreferrer");
-      }
-    };
-    return (
-      <LiquidGlassScene className="w-full max-w-md min-h-screen flex flex-col items-center justify-center p-6 text-center bg-transparent">
-        <div className="liquid-glass rounded-3xl p-6 space-y-4 max-w-xs w-full">
-          <div className="text-4xl">⚡</div>
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">
-            Start the bot first
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Open @{botUsername} and send /start, then come back.
-          </p>
-          <div className="flex flex-col space-y-2 pt-1">
-            <button
-              onClick={handleOpenBot}
-              className="btn-gold w-full py-2.5 rounded-xl text-xs font-bold"
-            >
-              Open @{botUsername}
-            </button>
-            <button
-              onClick={() => void initApp()}
-              className="glass-chip w-full py-2.5 rounded-xl text-xs font-bold border text-slate-700 dark:text-slate-200 active:scale-95 transition"
-            >
-              Retry
-            </button>
-          </div>
-        </div>
-      </LiquidGlassScene>
-    );
+  if (authBlock === "banned") {
+    return <AccountScreen title="Account restricted"><p>This account can’t access PokéEmpire.</p></AccountScreen>;
   }
 
-  if (authBlock === "banned") {
-    return (
-      <LiquidGlassScene className="w-full max-w-md min-h-screen flex flex-col items-center justify-center p-6 text-center bg-transparent">
-        <div className="liquid-glass rounded-3xl p-6 space-y-3 max-w-xs w-full">
-          <div className="text-4xl">🚫</div>
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">
-            Your account is restricted
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Access to PokéEmpire has been restricted for this account.
-          </p>
-        </div>
-      </LiquidGlassScene>
-    );
-  }
+  const botUsername = process.env.NEXT_PUBLIC_BOT_USERNAME || "PokeEmpireBot";
+  const openBot = () => {
+    const botUrl = `https://t.me/${botUsername}`;
+    const tg = getTelegramWebApp();
+    if (tg?.openTelegramLink) tg.openTelegramLink(botUrl);
+    else window.open(botUrl, "_blank", "noopener,noreferrer");
+  };
 
   if (authBlock === "expired") {
     return (
-      <LiquidGlassScene className="w-full max-w-md min-h-screen flex flex-col items-center justify-center p-6 text-center bg-transparent">
-        <div className="liquid-glass rounded-3xl p-6 space-y-3 max-w-xs w-full">
-          <div className="text-4xl">⏳</div>
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">
-            Session expired. Close and reopen the app.
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Your Telegram session token has expired. Please reopen the Mini App from the bot.
-          </p>
-        </div>
-      </LiquidGlassScene>
+      <AccountScreen title="Session expired">
+        <p>Reopen the mini app from the bot to sign in again.</p>
+        <button onClick={openBot}>Open @{botUsername}</button>
+      </AccountScreen>
     );
   }
 
-  if (loading) {
-    return <LoadingScreen />;
+  if (loading) return <LoadingScreen />;
+
+  if (!player) {
+    const needsTelegram = notRegistered || !getTelegramWebApp()?.initData;
+    return (
+      <AccountScreen title={needsTelegram ? "Welcome to PokéEmpire" : "Connection lost"}>
+        <p>{notRegistered
+          ? `Send /start to @${botUsername}, then return here.`
+          : needsTelegram ? "Open the mini app in Telegram to see your collection, quests and guild."
+          : "We couldn’t load your trainer profile. Check your connection and try again."}</p>
+        {needsTelegram && <button onClick={openBot}>Open @{botUsername}</button>}
+        <button onClick={() => void initApp()}>Try again</button>
+      </AccountScreen>
+    );
   }
 
   return (
-    <LiquidGlassScene className="w-full max-w-md min-h-screen flex flex-col relative select-none overflow-x-hidden bg-transparent">
-      {/* ============================================================== */}
-      {/* TOP USER PROFILE & GREETING HEADER BAR                         */}
-      {/* ============================================================== */}
-      <header
-        className="glass-header sticky top-0 z-40 px-4 pt-[max(env(safe-area-inset-top),12px)] pb-3 flex items-center justify-between"
-      >
-        {/* Left: Circular Avatar + Dynamic Time Greeting + Trainer Name */}
-        <div
-          onClick={() => {
-            triggerTelegramHaptic("light");
-            setActiveTab("profile");
-          }}
-          className="flex items-center space-x-3 cursor-pointer group active:scale-98 transition-transform"
-        >
-          {/* Circular Telegram Avatar with clean subtle border */}
-          <div className="relative w-10 h-10 rounded-full shrink-0">
-            <div className="w-full h-full rounded-full overflow-hidden bg-slate-600 border border-white/20 flex items-center justify-center text-white font-semibold text-sm">
-              {telegramPhoto || player?.avatar_url ? (
-                <img
-                  src={telegramPhoto || player?.avatar_url}
-                  alt={displayName(player?.nickname, player?.username)}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <span>{initial(displayName(player?.nickname, player?.username))}</span>
-              )}
-            </div>
-            {/* Live Online Dot */}
-            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-[var(--bg)]" />
-          </div>
+    <TrainerShell view={collectionOpen ? "collection" : activeTab}>
+      <TrainerHeader player={player} onHome={() => { if (!battle) navigate("home"); }}>
+        {!battle && <Navigation activeTab={activeTab} onTabChange={navigate} photo={player.avatar_url} />}
+      </TrainerHeader>
 
-          <div className="leading-tight">
-            <div className="text-xs text-slate-500 dark:text-slate-400">
-              {greeting}
-            </div>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center space-x-1.5 mt-0.5">
-              <span>{displayName(player?.nickname, player?.username)}</span>
-              {player?.is_vip && (
-                <span className="bg-amber-400 text-slate-950 font-bold text-[9px] px-1 py-0.5 rounded">
-                  VIP
-                </span>
-              )}
-            </h2>
-          </div>
-        </div>
+      {levelUp>0 && <div role="status" className="trainer-toast level-pop">✦ Level {levelUp} reached! ✦</div>}
+      {toastMessage && <div role="status" className="trainer-toast">{toastMessage}</div>}
 
-        {/* Right: Currency Balance & Theme Palette Button (Search removed per request) */}
-        <div className="flex items-center space-x-2 relative z-10">
-          {/* Quick Currency Pill */}
-          <div
-            onClick={() => {
-              triggerTelegramHaptic("light");
-              setActiveTab("home");
-            }}
-            className="coin-chip cursor-pointer active:scale-95 transition-transform"
-            title="Coins"
-          >
-            <CoinIcon size={14} />
-            <span>{(player?.coins ?? 0).toLocaleString()}</span>
-          </div>
-
-          {/* Circular Theme Palette Button */}
-          <button
-            onClick={() => {
-              triggerTelegramHaptic("light");
-              setTheme(resolvedTheme === "dark" ? "light" : "dark");
-            }}
-            className="icon-btn active:scale-95 transition-transform"
-            title="Switch theme" aria-label="Switch theme"
-          >
-            <Palette className="w-4 h-4" />
-          </button>
-        </div>
-      </header>
-
-      {/* TOAST POPUP NOTIFICATION */}
-      {toastMessage && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 liquid-glass-accent px-4 py-2 rounded-2xl text-xs font-bold text-slate-900 dark:text-white animate-in fade-in slide-in-from-top-2">
-          {toastMessage}
-        </div>
-      )}
-
-      {/* ============================================================== */}
-      {/* PRIMARY TAB VIEWPORTS                                         */}
-      {/* ============================================================== */}
-      <div className="flex-1 p-3.5 relative z-10">
-        {serverError && !player && (
-          <div className="liquid-glass rounded-2xl p-6 text-center space-y-3 my-6">
-            <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-              Couldn&apos;t load your account. Check your connection and try again.
-            </p>
-            <button
-              onClick={() => void initApp()}
-              className="btn-violet px-4 py-2 text-sm"
-            >
-              Try again
-            </button>
-          </div>
+      <main key={collectionOpen ? "collection" : activeTab} className={`trainer-main ${activeTab === "home" && !collectionOpen ? "dashboard" : "subpage"}`}>
+        {serverError && !battle && (
+          <p role="status" className="sync-error">
+            Your progress may be out of date.
+            <button onClick={() => void refreshPlayer()}>Refresh</button>
+          </p>
         )}
-
-        {activeTab === "home" && (
+        {collectionOpen ? (
+          <Suspense fallback={<p role="status">Opening collection…</p>}><Collection startDex={startDex} roster={roster} error={rosterError} onRetry={loadUserData} onBack={() => navigate(activeTab)} /></Suspense>
+        ) : activeTab === "home" ? (
           <HomeTab
             player={player}
             quests={quests}
             onNavigate={(tab) => {
               triggerTelegramHaptic("light");
-              setActiveTab(tab);
+              navigate(tab);
             }}
+            onDex={()=>openCollection(true)}
+            onCollection={()=>openCollection()}
             onClaimDaily={handleClaimDaily}
             isClaiming={isClaiming}
           />
-        )}
+        ) : null}
 
+        {activeTab === "battle" && !battle && <RankPath wins={player.pvp_wins} />}
         {activeTab === "battle" && (
           <BattleTab
             player={player}
@@ -671,7 +546,7 @@ export default function PokeEmpireMiniApp() {
             onStartBattle={handleStartBattle}
             onAttack={handleAttack}
             onSwitch={handleSwitch}
-            onForfeit={handleForfeit}
+            onForfeit={() => setShowForfeitConfirm(true)}
             onCloseBattle={() => setBattle(null)}
             isActionLoading={isBattleActionLoading}
           />
@@ -685,20 +560,20 @@ export default function PokeEmpireMiniApp() {
           <LeaderboardTab player={player} />
         )}
 
-        {activeTab === "profile" && (
-          <ProfileTab player={player} roster={roster} onRefreshPlayer={refreshPlayer} />
+        {!collectionOpen && activeTab === "profile" && (
+          <ProfileTab onCollection={()=>openCollection()} player={player} roster={roster} onRefreshPlayer={refreshPlayer} />
         )}
-      </div>
+      </main>
 
       {/* FORFEIT CONFIRMATION MODAL */}
       {showForfeitConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
-          <div className="w-full max-w-xs rounded-2xl p-5 space-y-4 border border-slate-200 dark:border-white/10 shadow-2xl text-center">
+          <div className="w-full max-w-xs rounded-2xl p-5 space-y-4 bg-white dark:bg-[#121e39] border border-slate-200 dark:border-white/10 shadow-2xl text-center">
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
               Forfeit this duel?
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-300">
-              You will lose your wager.
+              This duel will count as a loss. Your coins are safe.
             </p>
             <div className="flex space-x-2">
               <button
@@ -718,16 +593,6 @@ export default function PokeEmpireMiniApp() {
           </div>
         </div>
       )}
-
-      {/* ============================================================== */}
-      {/* FLOATING 5-TAB NAVIGATION DOCK (Apple VisionOS LiquidGlass)     */}
-      {/* ============================================================== */}
-      {!battle && (
-        <Navigation
-          activeTab={activeTab}
-          onTabChange={(tab) => setActiveTab(tab)}
-        />
-      )}
-    </LiquidGlassScene>
+    </TrainerShell>
   );
 }

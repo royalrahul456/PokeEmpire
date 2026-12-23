@@ -1,22 +1,15 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
-import { Chakra_Petch, Figtree } from "next/font/google";
+import "@fontsource-variable/outfit/index.css";
 import "./globals.css";
+import "./trainer.css";
+import "./night.css";
+import "./glass.css";
+import "./insignia.css";
+import "./adventure.css";
+import "./prism.css";
+import "./duel.css";
 import { ThemeProvider } from "@/lib/themeContext";
-
-// Display and numerals: squared, console-like. Body: friendly and very legible on small phone screens.
-const display = Chakra_Petch({
-  weight: ["500", "600", "700"],
-  subsets: ["latin"],
-  variable: "--font-display",
-  display: "swap",
-});
-
-const body = Figtree({
-  subsets: ["latin"],
-  variable: "--font-body",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "PokéEmpire",
@@ -30,8 +23,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -40,7 +32,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" suppressHydrationWarning className={`dark h-full ${display.variable} ${body.variable}`}>
+    <html lang="en" suppressHydrationWarning className="dark h-full">
       <head>
         <Script
           src="https://telegram.org/js/telegram-web-app.js"

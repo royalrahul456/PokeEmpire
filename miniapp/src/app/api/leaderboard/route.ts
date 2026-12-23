@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { queryDb } from "@/lib/db";
 import { LeaderboardEntry } from "@/types";
+import { trainerPhotos } from "@/lib/trainerPhotos";
 
 export const dynamic = "force-dynamic";
 
@@ -19,12 +20,13 @@ export async function GET(req: NextRequest) {
       const rows = await queryDb<{
         id: number | string;
         name: string;
+        flag: string | null;
         tag: string;
         level: number;
         score: number;
         members: number | string;
       }>(
-        `SELECT g.id, g.name, g.tag, g.level, g.treasury as score,
+        `SELECT g.id, g.name, g.tag, g.flag, g.level, g.treasury as score,
                 (SELECT COUNT(*) FROM guild_members WHERE guild_id = g.id) as members
          FROM guilds g
          ORDER BY g.treasury DESC, g.level DESC LIMIT 25`
@@ -35,6 +37,7 @@ export async function GET(req: NextRequest) {
         id: Number(r.id),
         username: `[${r.tag}] ${r.name}`,
         nickname: r.name,
+        flag: r.flag,
         level: Number(r.level || 1),
         score: Number(r.score || 0),
         sub_label: `${r.members || 1} Members`,
@@ -114,6 +117,10 @@ export async function GET(req: NextRequest) {
       }));
     }
 
+    if (type !== "guilds") {
+      const photos = await trainerPhotos(entries.map(entry => entry.id));
+      for (const entry of entries) entry.avatar_url = photos.get(entry.id);
+    }
     return NextResponse.json({ entries });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Database unavailable";

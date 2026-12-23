@@ -30,6 +30,7 @@ export interface PlayerProfile {
   guild_id?: number | null;
   guild_name?: string | null;
   guild_tag?: string | null;
+  guild_flag?: string | null;
   guild_role?: string | null;
   is_vip: boolean;
   vip_tier?: string | null;
@@ -137,7 +138,6 @@ export interface PvpDuelSession {
   opponent_name: string;
   opponent_avatar: string;
   mode?: "ghost";
-  bet: number;
   format_type: 3 | 6;
   player_team: PokemonItem[];
   opponent_team: PokemonItem[];
@@ -155,6 +155,8 @@ export interface PvpDuelSession {
 }
 
 export interface GuildMember {
+  xp?: number;
+  avatar_url?: string;
   user_id: number;
   username: string;
   nickname: string;
@@ -181,6 +183,7 @@ export interface GuildData {
 }
 
 export interface LeaderboardEntry {
+  flag?: string | null;
   rank: number;
   id: number;
   username: string;

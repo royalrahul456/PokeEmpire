@@ -18,7 +18,7 @@ function setup(){
     CREATE INDEX IF NOT EXISTS arena_queue ON miniapp_free_arena(room,touched) WHERE guest IS NULL;
   `).catch(err=>{ready=undefined;throw err;});
 }
-type Row={state:Arena;host:string;guest:string|null};
+type Row={room:string;state:Arena;host:string;guest:string|null};
 const reply=(match:ReturnType<typeof snapshot>|null)=>NextResponse.json({match},{headers:{"Cache-Control":"no-store"}});
 
 export async function POST(req:NextRequest){
@@ -41,11 +41,12 @@ export async function POST(req:NextRequest){
         await client.query("DELETE FROM miniapp_free_arena WHERE touched < now()-interval '1 day'");
       }
       const {rows}=await client.query<Row>(`
-        SELECT host,guest,state FROM miniapp_free_arena
+        SELECT room,host,guest,state FROM miniapp_free_arena
         WHERE (host=$1 OR guest=$1) AND state->>'format'='teams' AND touched > now()-interval '1 day'
         ORDER BY touched DESC LIMIT 1 FOR UPDATE`,[uid]);
       const current=rows[0];
       const now=Date.now();
+      let previousQueue:string|undefined;
       if(current){
         const s=current.state;
         const seat=String(current.host)===String(uid)?0:1;
@@ -55,7 +56,12 @@ export async function POST(req:NextRequest){
           if(body.action==="move")changed=play(s,seat,body.round,body.move,now);
         }
         if(changed)await client.query("UPDATE miniapp_free_arena SET state=$1,touched=clock_timestamp() WHERE id=$2",[s,s.id]);
-        if(!joining||s.phase!=="finished")return reply(snapshot(s,seat,now));
+        // Never resume a different queue as if it were this invitation.
+        // Active games always take precedence, even after reopening Telegram.
+        if(s.phase==="playing" || (s.phase==="waiting" && current.room===room))
+          return reply(snapshot(s,seat,now));
+        if(!joining)return reply(s.phase==="finished" && (s.round>0 || current.room===room) ? snapshot(s,seat,now) : null);
+        if(s.phase==="waiting")previousQueue=s.id;
       }
       if(!joining)return reply(null);
       const ids=teamKeys(body.team);
@@ -70,8 +76,13 @@ export async function POST(req:NextRequest){
       const names=await client.query("SELECT COALESCE(NULLIF(nickname,''),username,'Trainer') AS name FROM users WHERE id=$1",[uid]);
       if(!names.rows.length)return NextResponse.json({error:"Open the bot and use /start first."},{status:403});
       const name=String(names.rows[0].name).slice(0,32);
+      // Switch only after validating the new team. The previous row is locked.
+      if(previousQueue && current){
+        leave(current.state,0);
+        await client.query("UPDATE miniapp_free_arena SET state=$1 WHERE id=$2",[current.state,previousQueue]);
+      }
       const waiting=await client.query<Row>(`
-        SELECT host,guest,state FROM miniapp_free_arena
+        SELECT room,host,guest,state FROM miniapp_free_arena
         WHERE guest IS NULL AND state->>'format'='teams' AND host<>$1 AND room=$2 AND state->>'phase'='waiting'
           AND (state->>'deadline')::bigint>$3 ORDER BY touched LIMIT 1 FOR UPDATE`,[uid,room,Date.now()]);
       const s=waiting.rows[0]?.state;
@@ -81,10 +92,12 @@ export async function POST(req:NextRequest){
         return reply(snapshot(s,1,start));
       }
       const fresh=lobby(randomUUID(),name,start,team);
-      await client.query("INSERT INTO miniapp_free_arena(id,host,room,state) VALUES($1,$2,$3,$4)",[fresh.id,uid,room,fresh]);
+      if(room)fresh.deadline=start+180000;
+      await client.query("INSERT INTO miniapp_free_arena(id,host,room,state,touched) VALUES($1,$2,$3,$4,clock_timestamp())",[fresh.id,uid,room,fresh]);
       return reply(snapshot(fresh,0,start));
     });
-  }catch{
+  }catch(err){
+    console.error("Free arena request failed",body.action,(err as {code?:string})?.code);
     return NextResponse.json({error:"Arena unavailable. Try reconnecting."},{status:503});
   }
 }

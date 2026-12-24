@@ -40,7 +40,7 @@ export default function PokeEmpireMiniApp(){
 
 function Entry(){
   const [room,setRoom]=useState<string|null>(()=>{
-    const start=new URLSearchParams(getTelegramWebApp()?.initData??"").get("start_param")??"";
+    const start=new URLSearchParams(getTelegramWebApp()?.initData??"").get("start_param")||new URLSearchParams(window.location.search).get("tgWebAppStartParam")||"";
     if(start==="pvp")return "";
     return /^pvp_[a-zA-Z0-9_-]{12,48}$/.test(start)?start.slice(4):null;
   });
@@ -556,6 +556,9 @@ function Dashboard({openArena}:{openArena:()=>void}) {
           />
         ) : null}
 
+        {activeTab === "battle" && !battle && <button className="arena-launch" onClick={openArena}>
+          <span><strong>⚔ Live 3v3 · Play a friend</strong><small>Join by room code or find a trainer online</small></span>
+        </button>}
         {activeTab === "battle" && !battle && <RankPath wins={player.pvp_wins} />}
         {activeTab === "battle" && (
           <BattleTab

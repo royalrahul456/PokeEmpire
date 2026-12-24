@@ -1,13 +1,13 @@
 "use client";
 
 import {useCallback,useEffect,useRef,useState} from "react";
-import {ArrowLeft,Swords,Timer,ChevronRight} from "lucide-react";
+import {ArrowLeft,Flag,Swords,Timer,ChevronRight} from "lucide-react";
 import {apiFetch} from "@/lib/api";
 import {getTelegramWebApp,triggerTelegramHaptic} from "@/lib/telegram";
 import {withDeadline} from "@/lib/requestDeadline";
 import {Avatar} from "./TrainerUI";
 import type {PokemonItem} from "@/types";
-import {maxRounds,type Move,type ArenaView} from "@/lib/freeArena";
+import {factor,maxRounds,type Move,type ArenaView} from "@/lib/freeArena";
 import {TrainerShell} from "./TrainerShell";
 
 function Picker({ids,pick}:{ids:string[];pick:(ids:string[])=>void}){
@@ -75,7 +75,9 @@ function Clock({end}:{end:number}){
   return <b className="arena-clock" data-low={seconds<=5}><Timer size={17}/>{seconds}s</b>;
 }
 
-export default function FreeArena({room,close}:{room:string;close:()=>void}){
+export default function FreeArena({room:initialRoom,close}:{room:string;close:()=>void}){
+  const [room,setRoom]=useState(initialRoom);
+  const [code,setCode]=useState("");
   const [ids,pick]=useState<string[]>([]);
   const [match,setMatch]=useState<ArenaView|null>(null);
   const [end,setEnd]=useState(0);
@@ -86,6 +88,10 @@ export default function FreeArena({room,close}:{room:string;close:()=>void}){
   const request=useRef(0);
   const acting=useRef(false);
   const stopRequests=useCallback(()=>{request.current+=1;acting.current=false;},[]);
+  function switchRoom(value:string){
+    if(value===room)return;
+    stopRequests();current.current=null;setMatch(null);report("");setCode("");pending(true);setRoom(value);
+  }
   const running=match?.phase==="playing"||match?.phase==="waiting";
   const send=useCallback(async(action:"sync"|"join"|"move"|"leave",move?:Move,team?:string[])=>{
     if(acting.current)return;
@@ -99,13 +105,14 @@ export default function FreeArena({room,close}:{room:string;close:()=>void}){
         const result=await res.json();
         if(!res.ok)throw Error(result.error||"Could not connect.");
         return result;
-      },7000);
+      },15000);
       if(serial!==request.current)return;
       const next:ArenaView|null=data.match;
       report("");
       if(next&&next.round!==last?.round)triggerTelegramHaptic("light");
       if(next&&next.deadline!==last?.deadline)setEnd(Date.now()+next.deadline-next.now);
-      if(next?.phase==="finished"&&last?.phase!=="finished")pick([]);
+      if(next?.phase==="finished"&&last?.phase==="playing")pick([]);
+      if(next?.phase==="playing"&&last?.phase!=="playing")window.scrollTo(0,0);
       current.current=next;
       if(!next||!last||last.id!==next.id||last.phase!==next.phase||last.round!==next.round||
           next.players.some((p,i)=>p.locked!==last.players[i]?.locked))setMatch(next);
@@ -139,35 +146,61 @@ export default function FreeArena({room,close}:{room:string;close:()=>void}){
   },[send,close,running,stopRequests]);
 
   const mine=match?.players[match.seat];
+  const rival=match?.players[1-match.seat];
   const title=!match||match.phase==="waiting"?"3 vs 3":match.phase==="playing"?"Round "+match.round+" / "+maxRounds:
     !match.round?"Search ended":match.winner===null?"Draw":match.winner===match.seat?"Victory":"Defeat";
   return <TrainerShell view="arena">
     <main className="free-arena">
       <header><button className="back-link" onClick={()=>running?ask(true):close()}><ArrowLeft size={18}/> Home</button>
         <strong>FREE PVP</strong>{running&&<Clock end={end}/>}</header>
-      <section className="arena-field pe-pane">
-        <Swords size={28}/><h1 aria-live="polite">{title}</h1>
-        {match&&match.round>0?<div className="arena-fighters">
-          {match.players.map((p,i)=>{
+      {match&&match.round>0&&mine&&rival?<div className="duel match live-duel">
+        <div className="duel-pane match-header">
+          <div><small>Friendly duel · Turn {match.round}</small><strong>{rival.name}</strong></div>
+          {running?<button onClick={()=>ask(true)}><Flag size={16}/> Forfeit</button>:<strong>{title}</strong>}
+        </div>
+        {confirm&&running&&<div className="pe-tabs">
+          <button disabled={busy} onClick={()=>void send("leave")}>Confirm forfeit</button>
+          <button onClick={()=>ask(false)}>Stay</button>
+        </div>}
+        <div className="duel-field live-field">
+          {[rival,mine].map((p,i)=>{
             const active=p.team[p.active];
-            return <section key={i} data-me={i===match.seat}>
-              <small>{i===match.seat?"YOU":p.name} · {p.team.filter(m=>m.hp).length}/3</small>
+            const pct=100*active.hp/active.maxHp;
+            return <section key={i} className={i?"ally":"rival"}>
+              <div className="live-hud">
+                <div><strong>{active.name}{active.shiny?" ✦":""}</strong><b>Lv.{active.level}</b></div>
+                <div><small>HP</small><small>{active.hp}/{active.maxHp}</small></div>
+                <div className="live-meter"><span style={{width:pct+"%",background:pct<=20?"#ff667a":pct<=50?"#ffcd60":"#00cc96"}}/></div>
+                <div><small>{active.types.join(" / ")}</small><small>{p.team.filter(m=>m.hp).length}/3</small></div>
+              </div>
               <Avatar key={p.active} name={active.name} src={active.art}/>
-              <h2>{active.name}{active.shiny?" ✦":""}</h2>
-              <small>Lv. {active.level} · {active.types.join("/")}</small>
-              <progress value={active.hp} max={active.maxHp}/><b>{active.hp} / {active.maxHp} HP</b>
-              {running&&<small>{p.locked?"Ready":"Choosing…"}</small>}
             </section>;
           })}
-        </div>:<p>{running?"Waiting for another trainer…":room?"Join the same invitation as your friend.":"Choose three Pokémon. Your first pick goes out first."}</p>}
-      </section>
+        </div>
+      </div>:<section className="arena-field pe-pane">
+        <Swords size={28}/><h1 aria-live="polite">{title}</h1>
+        <p>{running?room?"Waiting for your friend to join…":"Searching for a trainer…":room?"Both players must choose three Pokémon and tap Join room.":"Choose three Pokémon. Your first pick leads."}</p>
+        {room&&<p>Room <code>{room}</code></p>}
+        {!running&&<form className="live-room" onSubmit={e=>{
+          e.preventDefault();
+          if(/^[a-zA-Z0-9_-]{12,48}$/.test(code.trim()))switchRoom(code.trim());
+          else report("Enter the complete room code from your friend.");
+        }}>
+          <input aria-label="Room code" placeholder="Friend’s room code" value={code} onChange={e=>setCode(e.target.value)} autoCapitalize="none" autoCorrect="off"/>
+          <button disabled={busy}>Use code</button>
+          <button type="button" disabled={busy} onClick={()=>switchRoom(room?"":Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>b.toString(16).padStart(2,"0")).join(""))}>
+            {room?"Public queue":"Create room"}
+          </button>
+        </form>}
+      </section>}
       {error&&<p role="alert">{error} <button onClick={()=>void send("sync")}>Reconnect</button></p>}
-      {match?.phase==="playing"&&mine&&<>
-        <p role="status">{mine.locked?"Choice locked. Waiting for your rival.":"Attack or switch Pokémon"}</p>
+      {match?.phase==="playing"&&mine&&rival&&<>
+        <p role="status">{mine.locked?"Choice locked. Waiting for your rival.":rival.locked?"Rival ready · Choose an attack or switch":"Attack or switch Pokémon"}</p>
         <div className="arena-actions">{mine.team[mine.active].moves.map((move,slot)=>
           <button key={slot} className="pe-pane" aria-pressed={mine.move?.kind==="attack"&&mine.move.slot===slot}
             data-sound="tap" disabled={busy||mine.locked} onClick={()=>void send("move",{kind:"attack",slot})}>
-            <strong>{move.name}</strong><small>{move.type} · Power {move.power}</small></button>)}</div>
+            <span><strong>{move.name}</strong><small>{move.type}</small></span>
+            <span>PWR {move.power} <b>×{factor(move.type,rival.team[rival.active].types)}</b></span></button>)}</div>
       </>}
       {running&&mine&&<div className="team-slots">{mine.team.map((p,slot)=>
         <button key={slot} disabled={busy||mine.locked||slot===mine.active||!p.hp||!match?.round}
@@ -178,11 +211,8 @@ export default function FreeArena({room,close}:{room:string;close:()=>void}){
         </button>)}</div>}
       {!running&&<Picker ids={ids} pick={pick}/>}
       {!running&&<button className="arena-play" data-sound="reveal" disabled={busy||ids.length!==3}
-        onClick={()=>void send("join",undefined,ids)}>{busy?"Connecting…":room?"Join group room":match?"Find another rival":"Find match"} <ChevronRight size={19}/></button>}
-      {running&&(confirm?<div className="pe-tabs">
-        <button disabled={busy} onClick={()=>void send("leave")}>{match?.phase==="playing"?"Forfeit match":"Cancel search"}</button>
-        <button onClick={()=>ask(false)}>Stay</button></div>:<button className="arena-exit" disabled={busy}
-          onClick={()=>match?.phase==="waiting"?void send("leave"):ask(true)}>{match?.phase==="waiting"?"Cancel search":"Leave match"}</button>)}
+        onClick={()=>void send("join",undefined,ids)}>{busy?"Connecting…":room?"Join room":match?"Find another rival":"Find match"} <ChevronRight size={19}/></button>}
+      {match?.phase==="waiting"&&<button className="arena-exit" disabled={busy} onClick={()=>void send("leave")}>Cancel search</button>}
       {match?.log.length?<section className="pe-pane arena-log"><h2>Match log</h2>
         {match.log.map((line,i)=><p key={i}>{line}</p>)}</section>:null}
       <details className="pe-pane"><summary>How to play</summary>

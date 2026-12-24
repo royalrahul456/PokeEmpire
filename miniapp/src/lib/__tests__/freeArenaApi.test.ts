@@ -75,3 +75,35 @@ it("rejects another trainer’s team without inserting a match",async()=>{
   expect(response.status).toBe(409);
   expect(memory.rows).toHaveLength(count);
 });
+
+it("switches from an old queue into a friend's invitation and synchronizes both seats",async()=>{
+  memory.rows.length=0;
+  const room="room_for_friends";
+  const old=await call(1,"join");
+  const waiting=await call(2,"join",{room});
+  expect(waiting.deadline-waiting.now).toBe(180000);
+  expect(await call(1,"sync",{room})).toBeNull();
+  const guest=await call(1,"join",{room});
+  const host=await call(2,"sync",{room});
+  expect(host.id).toBe(guest.id);
+  expect(host.phase).toBe("playing");
+  expect(host.seat).toBe(0);
+  expect(guest.seat).toBe(1);
+  expect(memory.rows.find(r=>r.state.id===old.id)?.state.phase).toBe("finished");
+  expect((await call(1,"join")).id).toBe(host.id);
+  expect((await call(2,"sync",{room})).players).toHaveLength(2);
+  expect(memory.rows).toHaveLength(2);
+});
+
+it("lets the original host rejoin after an expired private search",async()=>{
+  memory.rows.length=0;
+  const room="invite_12345678";
+  await call(1,"join",{room});
+  memory.rows[0].state.deadline=Date.now()-1;
+  await call(1,"sync",{room});
+  const next=await call(2,"join",{room});
+  expect(next.phase).toBe("waiting");
+  const rejoined=await call(1,"join",{room});
+  expect(rejoined.id).toBe(next.id);
+  expect(rejoined.phase).toBe("playing");
+});

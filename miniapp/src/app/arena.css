@@ -67,3 +67,35 @@
 .team-list button[aria-pressed=true],.team-slots button[aria-pressed=true] {border-color:var(--accent);background:#3483fa29}
 .team-list button:disabled,.arena-play:disabled {opacity:.55}
 .free-arena .team-slots button:enabled {border-color:var(--accent)}
+
+.live-room {display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
+.live-room input,.live-room button,.arena-field code {padding:8px;border:1px solid #b2ddff77;border-radius:12px;background:#05163888;color:white}
+.live-room input {width:100%;font-size:16px;text-align:center}
+.live-room input::placeholder {color:#cde3ff}
+.live-room button {flex:1;font-weight:700;font-size:14px}
+.arena-field code {display:inline-block;user-select:all;margin-top:10px}
+.live-duel .match-header {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.live-duel .match-header>div {min-width:0;overflow-wrap:anywhere}
+.live-field {height:clamp(250px,40dvh,374px);position:relative;overflow:hidden;color:white}
+.live-hud {position:absolute;display:grid;gap:4px;width:53%;padding:9px 11px;border-radius:15px;background:#071d47a6;border:1px solid #b5dfff52}
+.rival .live-hud {left:4%;top:5%}
+.ally .live-hud {right:4%;bottom:5%}
+.live-hud>div,.free-arena .arena-actions button>span {display:flex;align-items:center;justify-content:space-between;gap:5px}
+.live-hud strong {font-size:14px;overflow:hidden;text-overflow:ellipsis;text-transform:capitalize;white-space:nowrap}
+.live-hud b {color:#ffdb87;font-size:12px}
+.live-hud small {color:#d3ebff;font-size:11px}
+.live-meter {height:7px;border-radius:8px;background:#02143688;overflow:hidden}
+.live-meter span {height:100%;border-radius:8px}
+.live-field .trainer-avatar {position:absolute;display:grid;place-items:center;border:none;box-shadow:none;background:none;border-radius:0;width:39%;height:42%;overflow:visible;font-size:38px}
+.live-field .trainer-avatar img {object-fit:contain;filter:drop-shadow(0 6px 5px #00133385)}
+.live-field .rival .trainer-avatar {right:2%;top:0}
+.live-field .ally .trainer-avatar {left:3%;bottom:5%;transform:scaleX(-1)}
+.live-field .ally .trainer-avatar:not(:has(img)) {transform:none}
+.free-arena .arena-actions button {justify-items:stretch;text-align:left;gap:12px;padding:12px;background:linear-gradient(145deg,#244b86,#091a40);color:#fff;border:1px solid #a8dcff88;font-size:14px}
+.free-arena .arena-actions small {padding:2px 5px;border-radius:6px;background:#ffffff21}
+.free-arena .arena-actions button>span:last-child {font-size:12px;color:#c6e0ff}
+.free-arena .arena-actions button[aria-pressed=true] {box-shadow:inset 0 0 0 2px #6bffe5;opacity:1}
+@media(prefers-reduced-motion:no-preference){
+  .live-meter span {transition:width .35s ease}
+  .live-field img {animation:pe-arrive .28s ease-out}
+}

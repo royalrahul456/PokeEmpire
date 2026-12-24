@@ -25,14 +25,13 @@ def welcome(name, private, new, level=1):
             "Open a private chat for your profile and collection."
         )
     greeting = "Welcome" if new else "Welcome back"
-    intro = ("Use /claim to get your first daily Pokémon." if new
-             else "Use /quests to see what you can finish today.")
+    intro = ("Your first catch awaits. Try /claim for today’s Pokémon." if new
+             else "Your trainer pass is ready. Tap it to see today’s goals.")
     return (
         f"⚡ <b>PokéEmpire</b>  ·  Lv. {level}\n\n"
         f"{greeting}, <b>{label(name)}</b>!\n{intro}\n\n"
-        "<blockquote><b>Catch in a group</b>\n"
-        "When a Pokémon appears, send /catch followed by its name.\n"
-        "<code>/catch pikachu</code></blockquote>"
+        + ("<blockquote>🌿 <b>Your first hunt</b>\nWhen a Pokémon appears in a group, send its name like this.\n<code>/catch pikachu</code></blockquote>" if new else
+           "<blockquote>🎒 /pokemon   ·   Your collection\n📜 /quests   ·   Daily goals\n🏅 /achievements   ·   Next badge</blockquote>")
     )
 
 
@@ -45,6 +44,7 @@ GUIDES = {
         "/pokedex  ·  See your species progress",
     )),
     "trainer": ("🎒 Trainer", (
+        "/pass  ·  Level, streak and badges in one card",
         "/profile  ·  Trainer card and collection rank",
         "/achievements  ·  Your next badge",
         "/streak  ·  Today’s catch goal",
@@ -75,7 +75,9 @@ GUIDES = {
 
 def guide(topic):
     title, lines = GUIDES[topic]
-    return f"<b>{title}</b>  ·  PokéEmpire guide\n\n" + "\n".join(lines)
+    step = list(GUIDES).index(topic) + 1
+    dots = "  ".join("◆" if n == step else "◇" for n in range(1, len(GUIDES) + 1))
+    return f"<b>{title}</b>   ·   {dots}\n\n<blockquote>" + "\n".join(lines) + "</blockquote>\n\n<i>Choose a topic below.</i>"
 
 
 def achievements(name, count, milestones):
@@ -93,7 +95,7 @@ def achievements(name, count, milestones):
     if earned:
         lines += ["", "<b>Earned</b>", *[f"{escape(t)}  ·  {n:,}" for t, n in reversed(earned)]]
     if len(remaining) > 1:
-        lines += ["", "<b>Coming up</b>", *[f"{escape(t)}  ·  {n:,}" for t, n in remaining[1:]]]
+        lines += ["", "<blockquote expandable><b>Badge path</b>", *[f"{escape(t)}  ·  {n:,}" for t, n in remaining[1:]], "</blockquote>"]
     return "\n".join(lines)
 
 

@@ -37,6 +37,7 @@ def get_start_welcome_keyboard(bot_username: str, is_private: bool = True) -> In
     builder = InlineKeyboardBuilder()
 
     if is_private:
+        builder.row(InlineKeyboardButton(text="🎖 Open trainer pass", callback_data="open_trainer_pass", style="primary"))
         builder.row(
             create_styled_button(text="👤 Profile", key="profile", callback_data="dm_profile"),
             create_styled_button(text="📖 Pokédex", key="pokedex", callback_data="dm_dex_1"),
@@ -79,6 +80,7 @@ def get_start_welcome_keyboard(bot_username: str, is_private: bool = True) -> In
 def get_dm_menu_keyboard() -> InlineKeyboardMarkup:
     """Generates the primary Hub menu keyboard for DMs."""
     builder = InlineKeyboardBuilder()
+    builder.row(InlineKeyboardButton(text="🎖 Open trainer pass", callback_data="open_trainer_pass", style="primary"))
 
     builder.row(
         create_styled_button(text="👤 Profile", key="profile", callback_data="dm_profile"),

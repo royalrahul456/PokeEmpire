@@ -16,6 +16,7 @@ from keyboards.inline import (
     get_uploader_menu_keyboard
 )
 import os
+from datetime import datetime, timezone
 import asyncio
 import html
 from utils.formatters import get_hp_bar, get_progress_bar, get_rarity_emoji, escape_md
@@ -91,6 +92,21 @@ async def cmd_start(message: Message, db: AsyncSession):
         private, is_new, getattr(user_db, "trainer_level", None) or 1,
     )
     reply_markup = get_start_welcome_keyboard(bot_username, is_private=private)
+
+    if private and user_db:
+        from utils.settings import get_custom_cover_async
+        from handlers.trainer_pass import build_pass, image_file
+        try:
+            _, cover = await get_custom_cover_async("start")
+            if not cover:
+                progress, _ = await build_pass(user_db, db, "level")
+                image = await image_file("level", progress)
+                if image:
+                    await message.answer_photo(photo=image, caption=text, reply_markup=reply_markup, parse_mode="HTML")
+                    return
+        except Exception:
+            import logging
+            logging.getLogger(__name__).warning("Using the default welcome cover")
 
     try:
         await send_cover_media(
@@ -182,7 +198,7 @@ async def cmd_help(message: Message):
 def guide_keyboard(topic, private):
     builder = InlineKeyboardBuilder()
     for key, (title, _) in GUIDES.items():
-        builder.button(text=("✓ " if key == topic else "") + title, callback_data="guide_current" if key == topic else "guide_" + key)
+        builder.button(text=("✓ " if key == topic else "") + title, callback_data="guide_current" if key == topic else "guide_" + key, style="primary" if key == topic else None)
     builder.adjust(2)
     if private:
         builder.row(InlineKeyboardButton(text="‹ Trainer hub", callback_data="dm_home"))
@@ -364,11 +380,14 @@ async def cb_dm_home(callback: CallbackQuery, db: AsyncSession):
         s_data = await get_streak_data(user_id, db)
         user_streak = s_data.get("current_streak", 0)
 
+        secured = s_data.get("last_secured_date") == datetime.now(timezone.utc).date().isoformat()
+        left = 0 if secured else max(0, 3 - s_data.get("catches_today", 0))
+        tip = f"Catch {left} more today" if left else "Today’s streak is secure"
         text = (
             f"⚡ <b>{label(user.profile_name or user.nickname or nickname)}</b>  ·  Lv. {user.trainer_level or 1}\n"
             f"🎒 {user_catches:,} Pokémon  ·  🔥 {user_streak} day streak\n\n"
             f"<blockquote>💰 <b>{user.coins:,}</b> coins    💎 <b>{user.poke_gems or 0:,}</b> gems</blockquote>\n"
-            "Use /streak for today’s catch goal or /quests for your next task."
+            f"🔥 <b>{tip}</b>   ·   /quests"
         )
         try:
             await callback.message.edit_caption(caption=text, reply_markup=get_dm_menu_keyboard(), parse_mode="HTML")

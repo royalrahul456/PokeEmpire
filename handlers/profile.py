@@ -1,4 +1,5 @@
-from utils.trainer_cards import achievements, streak_card, label
+from handlers.trainer_pass import show_pass, image_file
+from utils.trainer_cards import streak_card, label
 import os
 import logging
 logger = logging.getLogger(__name__)
@@ -866,23 +867,7 @@ async def cmd_achievements(message: Message, db: AsyncSession):
         db.add(user_db)
         await db.commit()
 
-    stmt = select(func.count(UserPokemon.id)).where(UserPokemon.user_id == user_id)
-    res = await db.execute(stmt)
-    total_catches = res.scalar() or 0
-
-    ACHIEVEMENTS = [
-        ("🥉 First Blood", 100),
-        ("🥈 Getting Started", 200),
-        ("🥇 Collector", 350),
-        ("💎 Elite Collector", 500),
-        ("🏆 Centurion", 1000),
-        ("🌟 Legend", 5000),
-        ("👑 Grand Master", 10000),
-        ("🔮 Mythic Snatchers", 25000)
-    ]
-
-    text = achievements(user_db.profile_name or user_db.nickname or nickname, total_catches, ACHIEVEMENTS)
-    await message.answer(text, parse_mode="HTML")
+    await show_pass(message, user_db, db, "badges")
 
 @router.message(Command("balance", "bal", "coins", "wallet", ignore_mention=True))
 async def cmd_balance(message: Message, db: AsyncSession):
@@ -985,10 +970,7 @@ async def cmd_streak(message: Message, db: AsyncSession):
         db.add(user_db)
         await db.commit()
 
-    disp_name = user_db.profile_name or user_db.nickname or user_db.username or nickname
-    text, markup = await build_streak_view(user_id, disp_name, db)
-    await message.answer(text, reply_markup=markup, parse_mode="HTML")
-
+    await show_pass(message, user_db, db, "streak")
 
 @router.message(Command("streaklb", "slb", "streakslb", "streaksleaderboard", ignore_mention=True))
 async def cmd_streak_leaderboard(message: Message, db: AsyncSession):
@@ -1222,6 +1204,19 @@ async def cmd_profile(message: Message, db: AsyncSession):
         )
         builder = InlineKeyboardBuilder()
         builder.row(InlineKeyboardButton(text="📖 View Pokédex", callback_data=f"pd_page_{user_id}_1_All"))
+        if message.chat.type == "private":
+            builder.row(InlineKeyboardButton(text="🎖 Open trainer pass", callback_data="open_trainer_pass", style="primary"))
+        if not fav_val and not get_custom_cover("profile")[1] and not get_custom_cover("pokedex")[1]:
+            from utils.trainer_pass import Progress
+            pass_data = Progress(lvl, xp, req_xp, total_caught, unique_caught, total_shiny,
+                                 current_streak, best_streak, 0, 0)
+            picture = await image_file("level", pass_data)
+            if picture:
+                try:
+                    await message.answer_photo(photo=picture, caption=profile_card, reply_markup=builder.as_markup(), parse_mode="HTML")
+                    return
+                except Exception:
+                    logger.warning("Could not send the profile graphic, using the trainer cover")
         await send_player_cover(
             chat_id=message.chat.id,
             user_id=user_id,

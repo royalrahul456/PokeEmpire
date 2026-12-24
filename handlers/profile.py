@@ -1,3 +1,4 @@
+from utils.trainer_cards import achievements, streak_card, label
 import os
 import logging
 logger = logging.getLogger(__name__)
@@ -880,25 +881,7 @@ async def cmd_achievements(message: Message, db: AsyncSession):
         ("🔮 Mythic Snatchers", 25000)
     ]
 
-    unlocked_count = sum(1 for _, target in ACHIEVEMENTS if total_catches >= target)
-
-    lines = []
-    lines.append(f"🏆 <b>Achievements — {html.escape(user_db.profile_name or user_db.nickname or nickname)}</b>")
-    lines.append(f"Unlocked: {unlocked_count}/8\n")
-
-    for title, target in ACHIEVEMENTS:
-        if total_catches >= target:
-            lines.append(f"✅ {title} — Complete {target} catches")
-        else:
-            fraction = min(1.0, max(0.0, total_catches / target))
-            filled_length = int(fraction * 8)
-            empty_length = 8 - filled_length
-            bar = f"[{'█' * filled_length}{'░' * empty_length}]"
-            lines.append(f"🎁 {title} — {bar} {total_catches}/{target}")
-
-    lines.append(f"\n🎁 Total Catches: {total_catches}")
-
-    text = "\n".join(lines)
+    text = achievements(user_db.profile_name or user_db.nickname or nickname, total_catches, ACHIEVEMENTS)
     await message.answer(text, parse_mode="HTML")
 
 @router.message(Command("balance", "bal", "coins", "wallet", ignore_mention=True))
@@ -963,57 +946,13 @@ async def build_streak_view(user_id: int, display_name: str, db: AsyncSession):
     is_frozen = s_data.get("is_frozen", False)
     freezes_available = s_data.get("freezes_available", 1)
 
-    if is_frozen:
-        status_str = "❄️ Frozen (1-Day Grace Active!)"
-        status_header = "❄️"
-        capped_count = min(s_data.get("catches_today", 0), 3)
-    elif last_sec == today:
-        status_str = "Active! (Secured Today 🔥)"
-        status_header = "🔥"
-        capped_count = 3
-    elif last_sec == yesterday:
-        status_str = "Active! (Keep streak today)"
-        status_header = "🔥"
-        capped_count = min(s_data.get("catches_today", 0), 3)
-    else:
-        status_str = "Streak broken!"
-        status_header = "💔"
-        capped_count = min(s_data.get("catches_today", 0), 3)
-
     current_days = s_data.get("current_streak", 0)
-    best_days = s_data.get("best_streak", 0)
-    rank_str = get_streak_rank(current_days)
-
-    bar_chars = "█" * (capped_count * 3) + "░" * (10 - (capped_count * 3))
-    if capped_count == 3:
-        bar_chars = "█" * 10
-
-    shield_str = f"Ready ❄️ ({freezes_available} stored)" if freezes_available > 0 else "Used (3d streak / shop)"
-    if is_frozen:
-        shield_str = "Active for yesterday ❄️"
-
-    text = (
-        f"{status_header} <b>Daily Streak — {html.escape(display_name)}</b>\n\n"
-        f"<blockquote>💧 <b>Status</b>: <code>{status_str}</code>\n"
-        f"🎁 <b>Current</b>: <code>{current_days} days</code>\n"
-        f"🏆 <b>Best</b>: <code>{best_days} days</code>\n"
-        f"🏆 <b>Rank</b>: <code>{rank_str}</code>\n"
-        f"🎁 <b>Progress</b>: <code>[{bar_chars}] {capped_count}/3</code>\n"
-        f"🛡️ <b>Freeze Shield</b>: <code>{shield_str}</code></blockquote>\n\n"
+    text = streak_card(
+        display_name, current_days, s_data.get("best_streak", 0),
+        get_streak_rank(current_days),
+        3 if last_sec == today else s_data.get("catches_today", 0),
+        is_frozen, freezes_available, last_sec not in (today, yesterday),
     )
-
-    if is_frozen:
-        text += (
-            f"❄️ <b>1-Day Freeze Protected!</b> You missed yesterday, but your streak is safe.\n"
-            f"👉 <i>Catch 3 Pokémon today to unfreeze and keep your {current_days}-day streak!</i>"
-        )
-    elif status_str == "Streak broken!" and best_days > 0:
-        text += (
-            f"💔 <i>Your streak was broken!</i>\n"
-            f"👉 <i>Catch 3 Pokémon today to start a new streak!</i>"
-        )
-    else:
-        text += f"👉 <i>Catch 3 Pokémon every day to keep your streak!</i>"
 
     builder = InlineKeyboardBuilder()
     builder.row(
@@ -1158,7 +1097,7 @@ async def cmd_profile(message: Message, db: AsyncSession):
         # Total species from in-memory cache to eliminate redundant remote DB query
         from utils.pokemon_cache import get_all_cached_pokemon
         all_cached = get_all_cached_pokemon()
-        total_species = len(all_cached) if all_cached else 30
+        total_species = len(all_cached) if all_cached else (await db.scalar(select(func.count(Pokemon.id))) or 1)
 
         dex_pct = (unique_caught / total_species) * 100
         dex_bar = get_progress_bar(unique_caught, total_species, 10, fill_char="▰", empty_char="▱")
@@ -1177,42 +1116,24 @@ async def cmd_profile(message: Message, db: AsyncSession):
             ("Mythical", "🌌")
         ]
         
-        from utils.settings import get_all_custom_rarities
-        custom_rarities = await get_all_custom_rarities(db)
-
-        breakdown_lines = []
-        for r_name, r_emoji in standard_breakdown:
-            cnt = rarity_counts.get(r_name, 0)
-            breakdown_lines.append(f"├─➩ {r_emoji} {r_name}: {cnt}")
-            
-        rarity_breakdown_text = "\n".join(breakdown_lines)
+        rarity_breakdown_text = "\n".join(
+            f"{icon} {name}  ·  {rarity_counts.get(name, 0):,}" for name, icon in standard_breakdown
+        )
 
         form_counts_stmt = select(UserPokemon.form_index, func.count(distinct(UserPokemon.pokemon_id))).where(
             UserPokemon.user_id == user_id, UserPokemon.form_index > 0
         ).group_by(UserPokemon.form_index)
         form_counts_res = await db.execute(form_counts_stmt)
         form_counts = {fi: cnt for fi, cnt in form_counts_res.all()}
-        amv_count = form_counts.get(1, 0)
-        dmax_count = form_counts.get(2, 0)
-        gmax_count = form_counts.get(3, 0)
-        zmove_count = form_counts.get(4, 0)
-        terastal_count = form_counts.get(5, 0)
-
         forms_lines = [
-            f"├─➩ 🎬 AMV / Art: {amv_count}",
-            f"├─➩ ⚡ Dmax: {dmax_count}",
-            f"├─➩ 💥 Gmax: {gmax_count}",
-            f"├─➩ 🌀 Z-Move: {zmove_count}",
-            f"├─➩ 🔮 Terastal: {terastal_count}"
+            f"🎬 Art / AMV {form_counts.get(1, 0):,}  ·  ⚡ Dmax {form_counts.get(2, 0):,}",
+            f"💥 Gmax {form_counts.get(3, 0):,}  ·  🌀 Z-Move {form_counts.get(4, 0):,}",
+            f"🔮 Terastal {form_counts.get(5, 0):,}",
         ]
-        
         custom_forms = await get_custom_rarity_forms(db)
-        for f_idx, (r_name, r_emoji) in custom_forms.items():
-            if f_idx in {1, 2, 3, 4, 5}:
-                continue
-            cnt = form_counts.get(f_idx, 0)
-            forms_lines.append(f"├─➩ {r_emoji} {r_name}: {cnt}")
-            
+        for idx, (name, icon) in custom_forms.items():
+            if idx not in {1, 2, 3, 4, 5} and form_counts.get(idx):
+                forms_lines.append(f"{html.escape(str(icon))} {label(name, 22)}  ·  {form_counts[idx]:,}")
         forms_breakdown_text = "\n".join(forms_lines)
 
         formatted_coins = f"{user_db.coins:,}"
@@ -1278,38 +1199,26 @@ async def cmd_profile(message: Message, db: AsyncSession):
         guild_line = ""
         if user_guild:
             u_flag = format_guild_flag(getattr(user_guild, "flag", "🛡️"))
-            guild_line = f"├─➩ 🏰 Guild: {u_flag} <b>{html.escape(user_guild.name)}</b> [{html.escape(user_guild.tag)}]\n"
+            guild_line = f"{u_flag} <b>{label(user_guild.name)}</b>  ·  {label(user_guild.tag)}\n"
 
         from handlers.titles_flex import get_user_title_badge
         eq_title = get_user_title_badge(user_db)
 
         profile_card = (
-            f"╭──「 🏆 Trainer Profile 」\n"
-            f"├─➩ 🏓 User: {html.escape(user_nickname)}{vip_tag}\n"
-            f"├─➩ 🏷️ Title: <b>[{html.escape(eq_title)}]</b>\n"
-            f"├─➩ 🆔 ID: <code>{user_db.id}</code>\n"
-            f"{guild_line}"
-            f"├─➩ 🎖️ Level: <code>Lv. {lvl} ({title})</code>\n"
-            f"├─➩ ⚡ EXP: [{xp_bar}] {xp_pct}% (<code>{xp:,}/{req_xp:,}</code>)\n"
-            f"├─➩ 💰 Balance: <code>{formatted_coins} coins</code> | 💎 <code>{gems:,} gems</code>\n"
-            f"├─➩ ⚡ Pokémon: {unique_caught} (Total Catches: {total_caught})\n"
-            f"├─➩ 🌍 Pokédex: {unique_caught}/{total_species} ({dex_pct:.3f}%)\n"
-            f"├─➩ 🎁 Progress:\n"
-            f"╰         {dex_bar}\n\n"
-            f"╭─ Cover & Streaks ─\n"
-            f"├─➩ ⭐ Favorite: <code>{html.escape(fav_name)}</code>\n"
-            f"├─➩ 🔥 Current Streak: <code>{current_streak} days</code>\n"
-            f"├─➩ 🏆 Best Streak: <code>{best_streak} days</code>\n"
-            f"╰───────────────────\n\n"
-            f"╭─ Rarity Breakdown ─\n"
-            f"{rarity_breakdown_text}\n"
-            f"╰───────────────────\n\n"
-            f"╭─ Forms Breakdown ─\n"
-            f"{forms_breakdown_text}\n"
-            f"╰───────────────────\n\n"
-            f"╭─ Global Rank ─\n"
-            f"├─➩ 🏆 Position: #{rank_position}\n"
-            f"╰───────────────────"
+            f"🏅 <b>{label(user_nickname)}</b>{vip_tag}  ·  #{rank_position:,} by collection\n"
+            f"{label(eq_title)}  ·  ID <code>{user_db.id}</code>\n"
+            f"{guild_line}\n"
+            f"<blockquote><b>Level {lvl}</b>  ·  {label(title)}\n"
+            f"<code>{xp_bar}</code>  {xp_pct}%\n"
+            f"{xp:,} / {req_xp:,} XP</blockquote>\n"
+            f"💰 {formatted_coins} coins  ·  💎 {gems:,} gems\n\n"
+            f"<b>Pokédex  ·  {dex_pct:.1f}%</b>\n"
+            f"<code>{dex_bar}</code>  {unique_caught:,} / {total_species:,}\n"
+            f"🎒 {total_caught:,} Pokémon  ·  ✨ {total_shiny:,} shiny\n"
+            f"⭐ Favorite  ·  {label(fav_name)}\n"
+            f"🔥 Streak  ·  {current_streak} days  ·  Best {best_streak}\n\n"
+            f"<blockquote expandable><b>Rarities</b>\n{rarity_breakdown_text}\n\n"
+            f"<b>Special forms</b>\n{forms_breakdown_text}</blockquote>"
         )
         builder = InlineKeyboardBuilder()
         builder.row(InlineKeyboardButton(text="📖 View Pokédex", callback_data=f"pd_page_{user_id}_1_All"))
@@ -1336,7 +1245,7 @@ async def cmd_profile(message: Message, db: AsyncSession):
                 except Exception:
                     await message.answer(profile_card, reply_markup=None, parse_mode=None)
                     return
-        await message.answer(f"❌ An error occurred while generating your profile: <code>{html.escape(str(e))}</code>", parse_mode="HTML")
+        await message.answer("Your profile couldn’t load. Try /profile again in a moment.")
 
 @router.message(Command("check", ignore_mention=True))
 @router.message(Command("c", ignore_mention=True))

@@ -36,6 +36,14 @@ def get_start_welcome_keyboard(bot_username: str, is_private: bool = True) -> In
     """Generates primary start welcome keyboard."""
     builder = InlineKeyboardBuilder()
 
+    if is_private:
+        builder.row(
+            create_styled_button(text="👤 Profile", key="profile", callback_data="dm_profile"),
+            create_styled_button(text="📖 Pokédex", key="pokedex", callback_data="dm_dex_1"),
+        )
+    else:
+        builder.row(InlineKeyboardButton(text="Open private chat", url=f"https://t.me/{bot_username}?start=welcome"))
+
     # Row 1 (Full Width): Add to Group
     builder.row(
         create_styled_button(

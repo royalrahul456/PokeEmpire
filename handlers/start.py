@@ -1,3 +1,4 @@
+from utils.trainer_cards import GUIDES, guide, welcome, label
 from aiogram import Router, F, Bot
 from aiogram.filters import CommandStart, Command
 from aiogram.types import Message, CallbackQuery, InlineKeyboardButton, WebAppInfo
@@ -51,6 +52,8 @@ async def cmd_start(message: Message, db: AsyncSession):
         username = user.username
         nickname = user.first_name or "Trainer"
 
+    user_db = None
+    is_new = False
     if user_id:
         # Check and register user
         stmt = select(User).where(User.id == user_id)
@@ -59,6 +62,7 @@ async def cmd_start(message: Message, db: AsyncSession):
 
         is_dm = bool(message.chat and message.chat.type == "private")
         if not user_db:
+            is_new = True
             user_db = User(
                 id=user_id,
                 username=username,
@@ -81,15 +85,12 @@ async def cmd_start(message: Message, db: AsyncSession):
 
     from keyboards.inline import get_start_welcome_keyboard
 
-    text = (
-        "🌟 <b>WELCOME TO POKÉEMPIRE!</b> 🐾\n"
-        "◈ ────────────────── ◈\n"
-        "<blockquote>⚡ <i>Your Pokémon adventure starts here!</i>\n\n"
-        "🎮 <b>Catch</b> • <b>Battle</b> • <b>Trade</b> • <b>Explore</b>\n"
-        "🏆 Build your team, rise through rankings, and conquer the empire!</blockquote>"
+    private = message.chat.type == "private"
+    text = welcome(
+        getattr(user_db, "profile_name", None) or getattr(user_db, "nickname", None) or nickname,
+        private, is_new, getattr(user_db, "trainer_level", None) or 1,
     )
-
-    reply_markup = get_start_welcome_keyboard(bot_username)
+    reply_markup = get_start_welcome_keyboard(bot_username, is_private=private)
 
     try:
         await send_cover_media(
@@ -172,31 +173,21 @@ async def cmd_gc_settings(message: Message, db: AsyncSession):
 
 @router.message(Command("help", "guide", ignore_mention=True))
 async def cmd_help(message: Message):
-    help_text = (
-        f"⚡ <b>POKÉEMPIRE OFFICIAL GUIDE</b> ⚡\n"
-        f"◈ ────────────────── ◈\n"
-        f"<blockquote>🌲 <b>Trainer Commands:</b>\n"
-        f"✦ <code>/profile</code> — Check Trainer level, coins & stats\n"
-        f"✦ <code>/quests</code> — View Daily & Weekly Bounties\n"
-        f"✦ <code>/guild</code> — Manage Trainer Guild & Clans\n"
-        f"✦ <code>/transactions</code> — View coin transaction history\n"
-        f"✦ <code>/pokemon</code> — View caught collection bag\n"
-        f"✦ <code>/pokedex</code> — Review species checklist\n"
-        f"✦ <code>/catch &lt;name&gt;</code> — Catch a wild Pokémon\n"
-        f"✦ <code>/auction</code> — List Pokémon for live auction\n"
-        f"✦ <code>/report &lt;issue&gt;</code> — Report a bug to the Bot Creator</blockquote>\n\n"
-        f"<blockquote>🎮 <b>Games & Economy:</b>\n"
-        f"✦ <code>/daily</code> — Claim daily coin reward\n"
-        f"✦ <code>/spin</code> — Spin wheel of fortune\n"
-        f"✦ <code>/coinflip</code> • <code>/rps</code> • <code>/mines</code> — Bet coins in minigames\n"
-        f"✦ <code>/trivia</code> • <code>/scribble</code> — Answer quizzes for rewards</blockquote>\n\n"
-        f"<blockquote>🛡️ <b>Bot Management:</b>\n"
-        f"✦ <code>/setspawn</code> • <code>/spawn</code> — Bot Admins & Owner only</blockquote>"
+    await message.answer(
+        guide("start"), reply_markup=guide_keyboard("start", message.chat.type == "private"),
+        parse_mode="HTML",
     )
-    if message.chat.type == "private":
-        await message.answer(help_text, reply_markup=get_back_to_hub_keyboard(), parse_mode="HTML")
-    else:
-        await message.answer(help_text, parse_mode="HTML")
+
+
+def guide_keyboard(topic, private):
+    builder = InlineKeyboardBuilder()
+    for key, (title, _) in GUIDES.items():
+        builder.button(text=("✓ " if key == topic else "") + title, callback_data="guide_current" if key == topic else "guide_" + key)
+    builder.adjust(2)
+    if private:
+        builder.row(InlineKeyboardButton(text="‹ Trainer hub", callback_data="dm_home"))
+    return builder.as_markup()
+
 
 
 @router.message(Command("report", ignore_mention=True))
@@ -374,17 +365,10 @@ async def cb_dm_home(callback: CallbackQuery, db: AsyncSession):
         user_streak = s_data.get("current_streak", 0)
 
         text = (
-            f"⚡ <b>POKÉEMPIRE HUB</b> ⚡\n"
-            f"✨ <i>Your Ultimate Pokémon Companion</i>\n"
-            f"───────────────────────────────\n"
-            f"👋 Welcome, Trainer <b>{html.escape(nickname)}</b>!\n\n"
-            f"<blockquote>🎒 <b>TRAINER QUICK STATS</b>\n"
-            f"• 💳 Coin Balance: <code>💰 {user.coins:,} coins</code>\n"
-            f"• 🏆 Caught Collection: <code>{user_catches:,} Pokémon</code>\n"
-            f"• 🔥 Daily Catch Streak: <code>{user_streak} Days</code></blockquote>\n\n"
-            f"🌲 Wild Pokémon spawn in your active groups based on chat activity! Guess their names & catch them with <code>/catch</code>.\n\n"
-            f"👉 <i>Select an option from the interactive menu below:</i>\n"
-            f"───────────────────────────────"
+            f"⚡ <b>{label(user.profile_name or user.nickname or nickname)}</b>  ·  Lv. {user.trainer_level or 1}\n"
+            f"🎒 {user_catches:,} Pokémon  ·  🔥 {user_streak} day streak\n\n"
+            f"<blockquote>💰 <b>{user.coins:,}</b> coins    💎 <b>{user.poke_gems or 0:,}</b> gems</blockquote>\n"
+            "Use /streak for today’s catch goal or /quests for your next task."
         )
         try:
             await callback.message.edit_caption(caption=text, reply_markup=get_dm_menu_keyboard(), parse_mode="HTML")
@@ -467,77 +451,41 @@ async def cb_dm_profile(callback: CallbackQuery, db: AsyncSession):
     rank_position = (rank_res.scalar() or 0) + 1
 
     profile_card = (
-        f"╭──「 🏆 Trainer Profile 」\n"
-        f"├─➩ 🏓 User: {escape_md(user_nickname)}\n"
-        f"├─➩ 🆔 ID: `{user.id}`\n"
-        f"├─➩ 💰 Balance: `{formatted_coins} coins`\n"
-        f"├─➩ ⚡ Pokémon: {unique_caught} (Total Catches: {total_caught})\n"
-        f"├─➩ 🌍 Pokédex: {unique_caught}/{total_species} ({dex_pct:.3f}%)\n"
-        f"├─➩ 🎁 Progress:\n"
-        f"╰         {dex_bar}\n\n"
-        f"╭─ Rarity Breakdown ─\n"
-        f"├─➩ ⚪️ Common: {commons}\n"
-        f"├─➩ 🔵 Rare: {rares}\n"
-        f"├─➩ 🟣 Epic: {epics}\n"
-        f"├─➩ 🟡 Legendary: {legendaries}\n"
-        f"├─➩ 🌌 Mythical: {mythicals}\n"
-        f"├─➩ ✨ Shiny: {total_shiny}\n"
-        f"╰───────────────────\n\n"
-        f"╭─ Global Rank ─\n"
-        f"├─➩ 🏆 Position: #{rank_position}\n"
-        f"╰───────────────────"
+        f"🏅 <b>{label(user_nickname)}</b>  ·  Lv. {user.trainer_level or 1}\n"
+        f"Collection rank <b>#{rank_position:,}</b>  ·  ID <code>{user.id}</code>\n\n"
+        f"<blockquote><b>Pokédex  ·  {dex_pct:.1f}%</b>\n"
+        f"<code>{dex_bar}</code>  {unique_caught:,} / {total_species:,}\n"
+        f"{total_caught:,} Pokémon  ·  ✨ {total_shiny:,} shiny</blockquote>\n"
+        f"💰 {formatted_coins} coins  ·  💎 {user.poke_gems or 0:,} gems\n\n"
+        f"<b>Rarities</b>\nCommon {commons:,}  ·  Rare {rares:,}  ·  Epic {epics:,}\n"
+        f"Legendary {legendaries:,}  ·  Mythical {mythicals:,}\n\n"
+        "/profile for full stats and your favorite Pokémon"
     )
 
     try:
-        await callback.message.edit_caption(caption=profile_card, reply_markup=get_back_to_hub_keyboard(), parse_mode="Markdown")
+        await callback.message.edit_caption(caption=profile_card, reply_markup=get_back_to_hub_keyboard(), parse_mode="HTML")
     except Exception:
         try:
-            await callback.message.edit_text(profile_card, reply_markup=get_back_to_hub_keyboard(), parse_mode="Markdown")
+            await callback.message.edit_text(profile_card, reply_markup=get_back_to_hub_keyboard(), parse_mode="HTML")
         except Exception:
             pass
     await callback.answer()
 
 @router.callback_query(F.data == "dm_help")
+@router.callback_query(F.data.startswith("guide_"))
 async def cb_dm_help(callback: CallbackQuery):
-    help_text = (
-        f"❓ <b>POKÉEMPIRE GUIDE</b> ❓\n"
-        f"───────────────\n\n"
-        f"🌲 <b>Trainer Commands</b>:\n"
-        f"<blockquote>• <code>/profile</code> — Check Trainer level, coins & titles\n"
-        f"• <code>/pokemon &lt;page&gt;</code> — View caught collection bag\n"
-        f"• <code>/pokedex</code> — Review species checklist & completion\n"
-        f"• <code>/leaderboard</code> (or <code>/lb</code>) — Global coin ranks\n"
-        f"• <code>/catch &lt;name&gt;</code> — Catch a wild Pokémon when one spawns\n"
-        f"• <code>/gift &lt;@user/user_id&gt; &lt;pokedex_id&gt;</code> — Gift a Pokémon to a trainer\n"
-        f"• <code>/shop</code> — Open Coin Shop to buy items\n"
-        f"• <code>/claim</code> — Claim a free daily random Pokémon\n"
-        f"• <code>/help</code> — Show this guide</blockquote>\n"
-        f"🔥 <b>Streak Commands</b>:\n"
-        f"<blockquote>• <code>/streak</code> — Check your current/best daily catch streak\n"
-        f"• <code>/streaklb</code> (or <code>/slb</code>) — View streak leaderboards</blockquote>\n"
-        f"🎮 <b>Earning Coins (Games)</b>:\n"
-        f"<blockquote>• <code>/daily</code> — Claim daily reward (24h cooldown)\n"
-        f"• <code>/spin</code> — Spin wheel of fortune (4h cooldown)\n"
-        f"• <code>/coinflip &lt;bet&gt; &lt;h/t&gt;</code> — Bet coins on a coin flip\n"
-        f"• <code>/rps &lt;bet&gt; &lt;r/p/s&gt;</code> — Play rock-paper-scissors\n"
-        f"• <code>/mines &lt;bet&gt; [mines]</code> — Play 5x5 Mines (groups/DMs)\n"
-        f"• <code>/endmines</code> — Stop your active Mines game\n"
-        f"• <code>/trivia</code> — Answer trivia for coins\n"
-        f"• <code>/scribble</code> — Unscramble a Pokémon's name Extraction</blockquote>\n"
-        f"🛡️ <b>Admin Group Commands</b>:\n"
-        f"<blockquote>• <code>/setspawn &lt;threshold&gt;</code> — Configure spawn rate (Admins only)\n"
-        f"• <code>/toggle_spawns</code> — Enable/Disable spawns in this group (Admins only)</blockquote>\n\n"
-        f"🎮 <b>Interactive Hub</b>: Use the buttons here to explore your trainer collection instantly!"
-    )
-    
-    try:
-        await callback.message.edit_caption(caption=help_text, reply_markup=get_back_to_hub_keyboard(), parse_mode="HTML")
-    except Exception:
-        try:
-            await callback.message.edit_text(help_text, reply_markup=get_back_to_hub_keyboard(), parse_mode="HTML")
-        except Exception:
-            pass
+    topic = callback.data.removeprefix("guide_") if callback.data != "dm_help" else "start"
     await callback.answer()
+    if topic not in GUIDES or not isinstance(callback.message, Message):
+        return
+    msg = callback.message
+    text = guide(topic)
+    keyboard = guide_keyboard(topic, msg.chat.type == "private")
+    if msg.text is not None:
+        await msg.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
+    else:
+        await msg.edit_caption(caption=text, reply_markup=keyboard, parse_mode="HTML")
+
 
 SEPTEMBER_EVENT_CALENDAR_TEXT = (
     "╭━━━━━━━━━━━━━━━━━━━━━━━━━━━━╮\n"

@@ -1,18 +1,70 @@
 "use client";
 
 import {useCallback,useEffect,useRef,useState} from "react";
-import {ArrowLeft,Shield,Swords,Zap,Timer,ChevronRight} from "lucide-react";
+import {ArrowLeft,Swords,Timer,ChevronRight} from "lucide-react";
 import {apiFetch} from "@/lib/api";
 import {getTelegramWebApp,triggerTelegramHaptic} from "@/lib/telegram";
 import {withDeadline} from "@/lib/requestDeadline";
-import {moves,maxRounds,type Move,type ArenaView} from "@/lib/freeArena";
+import {Avatar} from "./TrainerUI";
+import type {PokemonItem} from "@/types";
+import {maxRounds,type Move,type ArenaView} from "@/lib/freeArena";
 import {TrainerShell} from "./TrainerShell";
 
-const actions={
-  strike:{Icon:Zap,label:"Strike",tip:"Beats Break · 28"},
-  guard:{Icon:Shield,label:"Guard",tip:"Beats Strike · 22"},
-  break:{Icon:Swords,label:"Break",tip:"Beats Guard · 34"}
-};
+function Picker({ids,pick}:{ids:string[];pick:(ids:string[])=>void}){
+  const [items,set]=useState<PokemonItem[]>([]);
+  const [q,search]=useState("");
+  const [status,info]=useState("Loading your collection…");
+  const [version,reload]=useState(0);
+  const [limit,more]=useState(24);
+  useEffect(()=>{
+    let disposed=false;
+    async function load(){
+      try{
+        const data=await withDeadline(async signal=>{
+          const res=await apiFetch("/api/pokemon",{signal,cache:"no-store"});
+          if(!res.ok)throw Error();
+          return res.json();
+        });
+        if(!disposed){set(data.roster);info(data.roster.length<3?"Catch at least three Pokémon to enter.":"");}
+      }catch{if(!disposed)info("Couldn’t load your collection.");}
+    }
+    void load();
+    return ()=>{disposed=true;};
+  },[version]);
+  const key=(p:PokemonItem)=>String(p.raw_id??p.id);
+  const term=q.toLowerCase().trim();
+  const matches=items.filter(p=>[p.nickname,p.name,...p.types,String(p.pokemon_id)].some(v=>v?.toLowerCase().includes(term)));
+  function choose(id:string){
+    if(ids.includes(id))pick(ids.filter(k=>k!==id));
+    else if(ids.length<3)pick([...ids,id]);
+  }
+  return <section className="team-picker pe-pane">
+    <header><strong>Your team · {ids.length}/3</strong><button onClick={()=>{pick([]);reload(v=>v+1);}}>Refresh</button></header>
+    <div className="team-slots">{[0,1,2].map(i=>{
+      const p=items.find(p=>key(p)===ids[i]);
+      return <button key={i} disabled={!ids[i]} onClick={()=>choose(ids[i])}>
+        <small>{i===0?"Lead":"Reserve "+i}</small>
+        <b>{p?p.nickname||p.name:"＋"}</b>{p&&<small>Lv. {p.level} · Remove</small>}
+      </button>;
+    })}</div>
+    {status&&<p role="status">{status}</p>}
+    <input type="search" placeholder="Find by name, type or number" aria-label="Search your Pokémon" value={q} onChange={e=>{search(e.target.value);more(24);}}/>
+    <div className="team-list">
+      {matches.slice(0,limit).map(p=>{
+        const id=key(p),pos=ids.indexOf(id);
+        return <button key={id} aria-pressed={pos>=0} disabled={ids.length===3&&pos<0} onClick={()=>choose(id)}>
+          <Avatar src={p.image_url} name={p.name}/>
+          <span><b>{p.nickname||p.name}{p.is_shiny?" ✦":""}</b>
+          <small>Lv. {p.level} · {p.types.join(" / ")} · {p.max_hp} HP</small></span>
+          <strong>{pos>=0?pos+1:"+"}</strong>
+        </button>;
+      })}
+      {matches.length>limit&&<button onClick={()=>more(n=>n+24)}>Show more</button>}
+      {!matches.length&&!status&&<p>No matching Pokémon</p>}
+    </div>
+  </section>;
+}
+
 function Clock({end}:{end:number}){
   const [now,tick]=useState(Date.now);
   useEffect(()=>{
@@ -24,6 +76,7 @@ function Clock({end}:{end:number}){
 }
 
 export default function FreeArena({room,close}:{room:string;close:()=>void}){
+  const [ids,pick]=useState<string[]>([]);
   const [match,setMatch]=useState<ArenaView|null>(null);
   const [end,setEnd]=useState(0);
   const [error,report]=useState("");
@@ -34,7 +87,7 @@ export default function FreeArena({room,close}:{room:string;close:()=>void}){
   const acting=useRef(false);
   const stopRequests=useCallback(()=>{request.current+=1;acting.current=false;},[]);
   const running=match?.phase==="playing"||match?.phase==="waiting";
-  const send=useCallback(async(action:"sync"|"join"|"move"|"leave",move?:Move)=>{
+  const send=useCallback(async(action:"sync"|"join"|"move"|"leave",move?:Move,team?:string[])=>{
     if(acting.current)return;
     const serial=++request.current;
     const last=current.current;
@@ -42,7 +95,7 @@ export default function FreeArena({room,close}:{room:string;close:()=>void}){
     try{
       const data=await withDeadline(async signal=>{
         const res=await apiFetch("/api/free-pvp",{method:"POST",signal,headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({action,move,room,id:last?.id,round:last?.round})});
+          body:JSON.stringify({action,move,team,room,id:last?.id,round:last?.round})});
         const result=await res.json();
         if(!res.ok)throw Error(result.error||"Could not connect.");
         return result;
@@ -52,6 +105,7 @@ export default function FreeArena({room,close}:{room:string;close:()=>void}){
       report("");
       if(next&&next.round!==last?.round)triggerTelegramHaptic("light");
       if(next&&next.deadline!==last?.deadline)setEnd(Date.now()+next.deadline-next.now);
+      if(next?.phase==="finished"&&last?.phase!=="finished")pick([]);
       current.current=next;
       if(!next||!last||last.id!==next.id||last.phase!==next.phase||last.round!==next.round||
           next.players.some((p,i)=>p.locked!==last.players[i]?.locked))setMatch(next);
@@ -85,34 +139,46 @@ export default function FreeArena({room,close}:{room:string;close:()=>void}){
   },[send,close,running,stopRequests]);
 
   const mine=match?.players[match.seat];
-  const title=!match||match.phase==="waiting"?"Find a rival":match.phase==="playing"?"Round "+match.round+" / "+maxRounds:
+  const title=!match||match.phase==="waiting"?"3 vs 3":match.phase==="playing"?"Round "+match.round+" / "+maxRounds:
     !match.round?"Search ended":match.winner===null?"Draw":match.winner===match.seat?"Victory":"Defeat";
   return <TrainerShell view="arena">
     <main className="free-arena">
       <header><button className="back-link" onClick={()=>running?ask(true):close()}><ArrowLeft size={18}/> Home</button>
         <strong>FREE PVP</strong>{running&&<Clock end={end}/>}</header>
       <section className="arena-field pe-pane">
-        <Swords size={34}/><h1 aria-live="polite">{title}</h1>
+        <Swords size={28}/><h1 aria-live="polite">{title}</h1>
         {match&&match.round>0?<div className="arena-fighters">
-          {match.players.map((p,i)=><section key={i} data-me={i===match.seat}>
-            <small>{i===match.seat?"YOU":"RIVAL"}</small>
-            <h2>{p.name}</h2><progress value={p.hp} max={100}/><b>{p.hp} HP</b>
-            {running&&<small>{p.locked?"Ready":"Choosing…"}</small>}
-          </section>)}
-        </div>:<p>{running?"Waiting for another trainer…":room?"Open the same group invitation to face a friend.":"Join the queue to face another trainer."}</p>}
+          {match.players.map((p,i)=>{
+            const active=p.team[p.active];
+            return <section key={i} data-me={i===match.seat}>
+              <small>{i===match.seat?"YOU":p.name} · {p.team.filter(m=>m.hp).length}/3</small>
+              <Avatar key={p.active} name={active.name} src={active.art}/>
+              <h2>{active.name}{active.shiny?" ✦":""}</h2>
+              <small>Lv. {active.level} · {active.types.join("/")}</small>
+              <progress value={active.hp} max={active.maxHp}/><b>{active.hp} / {active.maxHp} HP</b>
+              {running&&<small>{p.locked?"Ready":"Choosing…"}</small>}
+            </section>;
+          })}
+        </div>:<p>{running?"Waiting for another trainer…":room?"Join the same invitation as your friend.":"Choose three Pokémon. Your first pick goes out first."}</p>}
       </section>
       {error&&<p role="alert">{error} <button onClick={()=>void send("sync")}>Reconnect</button></p>}
-      {match?.phase==="playing"&&<>
-        <p role="status">{mine?.locked?"Move locked. Waiting for the round to resolve.":"Choose one move before time runs out."}</p>
-        <div className="arena-actions">{moves.map(move=>{
-          const {Icon,label,tip}=actions[move];
-          return <button key={move} className="pe-pane" aria-pressed={mine?.move===move}
-            data-sound="tap" disabled={busy||!!mine?.locked} onClick={()=>void send("move",move)}>
-            <Icon/><strong>{label}</strong><small>{tip}</small></button>;
-        })}</div>
+      {match?.phase==="playing"&&mine&&<>
+        <p role="status">{mine.locked?"Choice locked. Waiting for your rival.":"Attack or switch Pokémon"}</p>
+        <div className="arena-actions">{mine.team[mine.active].moves.map((move,slot)=>
+          <button key={slot} className="pe-pane" aria-pressed={mine.move?.kind==="attack"&&mine.move.slot===slot}
+            data-sound="tap" disabled={busy||mine.locked} onClick={()=>void send("move",{kind:"attack",slot})}>
+            <strong>{move.name}</strong><small>{move.type} · Power {move.power}</small></button>)}</div>
       </>}
-      {!running&&<button className="arena-play" data-sound="reveal" disabled={busy}
-        onClick={()=>void send("join")}>{busy?"Connecting…":room?"Join group room":match?"Find another rival":"Find match"} <ChevronRight size={19}/></button>}
+      {running&&mine&&<div className="team-slots">{mine.team.map((p,slot)=>
+        <button key={slot} disabled={busy||mine.locked||slot===mine.active||!p.hp||!match?.round}
+          aria-pressed={mine.move?.kind==="switch"&&mine.move.slot===slot}
+          onClick={()=>void send("move",{kind:"switch",slot})}>
+          <small>{!p.hp?"Fainted":slot===mine.active?"Active":match?.round?"Switch":"Reserve"}</small>
+          <b>{p.name}</b><small>{p.hp}/{p.maxHp} HP</small>
+        </button>)}</div>}
+      {!running&&<Picker ids={ids} pick={pick}/>}
+      {!running&&<button className="arena-play" data-sound="reveal" disabled={busy||ids.length!==3}
+        onClick={()=>void send("join",undefined,ids)}>{busy?"Connecting…":room?"Join group room":match?"Find another rival":"Find match"} <ChevronRight size={19}/></button>}
       {running&&(confirm?<div className="pe-tabs">
         <button disabled={busy} onClick={()=>void send("leave")}>{match?.phase==="playing"?"Forfeit match":"Cancel search"}</button>
         <button onClick={()=>ask(false)}>Stay</button></div>:<button className="arena-exit" disabled={busy}
@@ -120,9 +186,9 @@ export default function FreeArena({room,close}:{room:string;close:()=>void}){
       {match?.log.length?<section className="pe-pane arena-log"><h2>Match log</h2>
         {match.log.map((line,i)=><p key={i}>{line}</p>)}</section>:null}
       <details className="pe-pane"><summary>How to play</summary>
-        <p>Both trainers start with 100 HP. Choose secretly within 20 seconds. Strike interrupts Break, Guard counters Strike and Break beats Guard.</p>
-        <p>Matching Strikes deal 18 each. Matching Breaks deal 24 each. Two Guards block everything.</p>
-        <p>After 10 rounds the higher HP wins. Equal HP is a draw. Missing a turn loses the match. If both miss, it ends in a draw.</p>
+        <p>Pick 3 Pokémon from your own collection. Both trainers have 20 seconds to choose an attack or switch. Switches happen first and use the turn.</p>
+        <p>Faster Pokémon attack first. Speed ties alternate. Type matchups affect damage. The next healthy teammate replaces a fainted Pokémon automatically.</p>
+        <p>Defeat all three to win. After 50 rounds, remaining Pokémon count, then remaining HP percentage, decide the result. Missing a turn loses. Two timeouts draw.</p>
         <p>Free play. No entry cost, rewards or ranking changes.</p>
       </details>
     </main>

@@ -15,11 +15,12 @@ async def open_free_arena(message: Message):
     start = "pvp_" + secrets.token_urlsafe(12) if group else "pvp"
     link = f"https://t.me/{bot.username}?startapp={start}"
     text = (
-        "Free PvP · 20 seconds per turn\n"
+        "Free 3v3 PvP · 20 seconds per turn\n"
+        "Pick three Pokémon from your collection. Your first pick leads.\n\n"
         + ("Two trainers can tap this invitation and join the same room."
            if group else "Tap below to find another trainer. Use /pvp in a group to play a friend.")
     )
     keyboard = InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="⚔️ Open free PvP", url=link)
+        InlineKeyboardButton(text="⚔️ Choose your team", url=link)
     ]])
     await message.answer(text, reply_markup=keyboard)

@@ -1,3 +1,4 @@
+import {makeTeam,teamKeys,type TeamRow} from "@/lib/freeTeams";
 import {randomUUID} from "node:crypto";
 import {NextRequest,NextResponse} from "next/server";
 import {requireUser} from "@/lib/auth";
@@ -41,7 +42,7 @@ export async function POST(req:NextRequest){
       }
       const {rows}=await client.query<Row>(`
         SELECT host,guest,state FROM miniapp_free_arena
-        WHERE (host=$1 OR guest=$1) AND touched > now()-interval '1 day'
+        WHERE (host=$1 OR guest=$1) AND state->>'format'='teams' AND touched > now()-interval '1 day'
         ORDER BY touched DESC LIMIT 1 FOR UPDATE`,[uid]);
       const current=rows[0];
       const now=Date.now();
@@ -57,20 +58,29 @@ export async function POST(req:NextRequest){
         if(!joining||s.phase!=="finished")return reply(snapshot(s,seat,now));
       }
       if(!joining)return reply(null);
+      const ids=teamKeys(body.team);
+      if(!ids)return NextResponse.json({error:"Choose three different Pokémon from your collection."},{status:400});
+      const owned=await client.query<TeamRow>(
+        `SELECT up.id::text AS id,up.pokemon_id,up.level,up.iv_hp,up.iv_atk,up.iv_def,up.iv_spd,
+                up.is_shiny,up.form_index,p.name,p.image_url
+         FROM user_pokemon up JOIN pokemon p ON p.id=up.pokemon_id
+         WHERE up.user_id=$1 AND up.id=ANY($2::bigint[]) FOR SHARE OF up`,[uid,ids]);
+      const team=makeTeam(ids,owned.rows);
+      if(!team)return NextResponse.json({error:"Your team changed. Reload your collection and select three Pokémon."},{status:409});
       const names=await client.query("SELECT COALESCE(NULLIF(nickname,''),username,'Trainer') AS name FROM users WHERE id=$1",[uid]);
       if(!names.rows.length)return NextResponse.json({error:"Open the bot and use /start first."},{status:403});
       const name=String(names.rows[0].name).slice(0,32);
       const waiting=await client.query<Row>(`
         SELECT host,guest,state FROM miniapp_free_arena
-        WHERE guest IS NULL AND host<>$1 AND room=$2 AND state->>'phase'='waiting'
+        WHERE guest IS NULL AND state->>'format'='teams' AND host<>$1 AND room=$2 AND state->>'phase'='waiting'
           AND (state->>'deadline')::bigint>$3 ORDER BY touched LIMIT 1 FOR UPDATE`,[uid,room,Date.now()]);
       const s=waiting.rows[0]?.state;
       const start=Date.now();
-      if(s&&enter(s,name,start)){
+      if(s&&enter(s,name,start,team)){
         await client.query("UPDATE miniapp_free_arena SET guest=$1,state=$2,touched=clock_timestamp() WHERE id=$3",[uid,s,s.id]);
         return reply(snapshot(s,1,start));
       }
-      const fresh=lobby(randomUUID(),name,start);
+      const fresh=lobby(randomUUID(),name,start,team);
       await client.query("INSERT INTO miniapp_free_arena(id,host,room,state) VALUES($1,$2,$3,$4)",[fresh.id,uid,room,fresh]);
       return reply(snapshot(fresh,0,start));
     });

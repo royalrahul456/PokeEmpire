@@ -132,7 +132,7 @@ export function HomeTab({ onPvp, onDex, player, quests, onNavigate, onCollection
         })}
       </div>
       <button className="arena-launch" data-sound="slide" onClick={onPvp}>
-        <Swords size={24}/><span><strong>Free PvP</strong><small>Live trainer duel · 20s turns</small></span>
+        <Swords size={24}/><span><strong>Free PvP</strong><small>3 vs 3 Pokémon · 20s turns</small></span>
         <ChevronRight size={19}/>
       </button>
       <nav className="destinations" aria-label="Shortcuts">

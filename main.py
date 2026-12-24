@@ -163,7 +163,7 @@ async def register_bot_commands(bot: Bot):
         BotCommand(command="start", description="🚀 Open primary Hub Dashboard"),
         BotCommand(command="check", description="🔍 Check Pokémon card & details"),
         BotCommand(command="c", description="🔍 Check Pokémon card (Quick)"),
-        BotCommand(command="pvp", description="Free trainer duel · 20s turns"),
+        BotCommand(command="pvp", description="Free 3v3 Pokémon duel · 20s turns"),
         BotCommand(command="profile", description="👤 Check Trainer coins & metrics"),
         BotCommand(command="sync", description="🔄 Sync Telegram name and username with bot"),
         BotCommand(command="setname", description="✏️ Set custom in-game display name"),

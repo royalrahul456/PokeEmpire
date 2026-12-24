@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useState, useMemo, memo, useDeferredValue } from "react";
 import {
   ArrowLeft, ChevronDown, Search, Sparkles, PawPrint, Flame, Leaf, Wind, Ghost, Snowflake,
   Gem, Zap, Mountain, Feather, Bug, Orbit, Moon, Swords, Hexagon, Droplets, Shield, Waves,
@@ -54,12 +54,14 @@ function CollectionPortrait({ item }: { item: PokemonItem }) {
 
 function Compare({roster}:{roster:PokemonItem[]}) {
   const [pair,choose]=useState(["",""]);
+  const [open,setOpen]=useState(false);
   if(roster.length<2)return null;
   const id=(m:PokemonItem)=>String(m.raw_id??m.id);
   const first=roster.find(m=>id(m)===pair[0])??roster[0];
   const next=roster.find(m=>id(m)===pair[1]&&m!==first)??roster.find(m=>m!==first)!;
-  return <details className="pe-pane compare">
+  return <details className="pe-pane compare" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>Compare Pokémon <ChevronDown className="disclose" size={16}/></summary>
+    {open&&<>
     <div className="versus">
       {[first,next].map((item,i)=><div key={i} style={typeLight(item.types)}>
         <select aria-label={i?"Second Pokémon":"First Pokémon"} value={id(item)}
@@ -74,6 +76,7 @@ function Compare({roster}:{roster:PokemonItem[]}) {
       <div className="compare-row" key={k}>
         <b data-best={first[k]>next[k]}>{first[k]}</b>{label}<b data-best={next[k]>first[k]}>{next[k]}</b>
       </div>)}
+    </>}
   </details>
 }
 
@@ -85,9 +88,11 @@ export function Collection({ startDex=false, roster, error, onRetry, onBack }: C
   const [order, setOrder] = useState("level");
   const [limit, setLimit] = useState(pageSize);
   const [retrying, setRetrying] = useState(false);
-  const term = search.toLowerCase().trim();
-  const shiny = roster.filter(item => item.is_shiny).length;
-  const matches = roster.filter(item =>
+  const term = useDeferredValue(search.toLowerCase().trim());
+  const shiny = useMemo(()=>roster.filter(item => item.is_shiny).length,[roster]);
+  const matches = useMemo(()=>{
+    if(dex)return [];
+    const matches = roster.filter(item =>
     (!shinyOnly || item.is_shiny) &&
     (rarity === "All" || rarity === item.rarity) &&
     [item.name, item.nickname, ...item.types, "#" + String(item.pokemon_id).padStart(3, "0")]
@@ -95,6 +100,8 @@ export function Collection({ startDex=false, roster, error, onRetry, onBack }: C
   );
   if (order === "name") matches.sort((a, b) => (a.nickname || a.name).localeCompare(b.nickname || b.name));
   else matches.sort((a, b) => b.level - a.level);
+    return matches;
+  },[dex,term,roster,order,shinyOnly,rarity]);
 
   return (
     <section className="collection trainer-section">
@@ -157,23 +164,7 @@ export function Collection({ startDex=false, roster, error, onRetry, onBack }: C
             </div>
           )}
           {matches.slice(0, limit).map(item => (
-            <details className="specimen" key={item.raw_id ?? item.id} data-shiny={item.is_shiny}
-              {...tilt} style={typeLight(item.types)}>
-              <summary data-sound="reveal">
-                <CollectionPortrait item={item} />
-                <span className="specimen-name">
-                  <strong>{item.nickname || item.name} {item.is_shiny && <Sparkles size={14} aria-label="Shiny" />}</strong>
-                  <span>{item.rarity} · {item.types.join(" / ")}</span>
-                </span>
-                <b>Lv. {item.level}</b><ChevronDown className="disclose" size={16} />
-              </summary>
-              <dl>
-                <div><dt>Species</dt><dd>{item.name} #{String(item.pokemon_id).padStart(3, "0")}</dd></div>
-                <div><dt>Generation</dt><dd>{item.generation}</dd></div>
-                <div><dt>Experience</dt><dd>{item.xp.toLocaleString()} XP</dd></div>
-              </dl>
-              <Suspense fallback={null}><FieldNotes id={item.pokemon_id} owned={item}/></Suspense>
-            </details>
+            <Specimen key={item.raw_id ?? item.id} item={item}/>
           ))}
           {matches.length > limit && (
             <button className="show-all" data-sound="tap" onClick={() => setLimit(limit + pageSize)}>Show more ({matches.length - limit} left)</button>
@@ -183,3 +174,28 @@ export function Collection({ startDex=false, roster, error, onRetry, onBack }: C
     </section>
   );
 }
+
+const Specimen=memo(function Specimen({item}:{item:PokemonItem}){
+  const [expanded,setExpanded]=useState(false);
+  return (
+            <details className="specimen" onToggle={e=>setExpanded(e.currentTarget.open)} data-shiny={item.is_shiny}
+              {...tilt} style={typeLight(item.types)}>
+              <summary data-sound="reveal">
+                <CollectionPortrait item={item} />
+                <span className="specimen-name">
+                  <strong>{item.nickname || item.name} {item.is_shiny && <Sparkles size={14} aria-label="Shiny" />}</strong>
+                  <span>{item.rarity} · {item.types.join(" / ")}</span>
+                </span>
+                <b>Lv. {item.level}</b><ChevronDown className="disclose" size={16} />
+              </summary>
+              {expanded&&<>
+              <dl>
+                <div><dt>Species</dt><dd>{item.name} #{String(item.pokemon_id).padStart(3, "0")}</dd></div>
+                <div><dt>Generation</dt><dd>{item.generation}</dd></div>
+                <div><dt>Experience</dt><dd>{item.xp.toLocaleString()} XP</dd></div>
+              </dl>
+              <Suspense fallback={null}><FieldNotes id={item.pokemon_id} owned={item}/></Suspense>
+              </>}
+            </details>
+  );
+});

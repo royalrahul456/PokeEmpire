@@ -8,6 +8,7 @@ import "./glass.css";
 import "./insignia.css";
 import "./adventure.css";
 import "./prism.css";
+import "./arena.css";
 import "./gallery.css";
 import "./duel.css";
 import { ThemeProvider } from "@/lib/themeContext";

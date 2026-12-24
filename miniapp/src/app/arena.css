@@ -1,0 +1,48 @@
+.arena-launch,.arena-play,.free-arena header,.arena-clock {display:flex;align-items:center;gap:10px}
+.arena-launch,.arena-play {
+  color:#fff;border-radius:20px;text-align:left;padding:15px 18px;
+  border:1px solid #97cbffb3;background:radial-gradient(ellipse at 94% 0,#7b8bff91,transparent 60%),linear-gradient(110deg,#1146a2,#2759bd 60%,#401aa7);
+  box-shadow:inset 0 1px #fff6,0 7px 18px #06348726
+}
+.arena-launch>svg:first-child {color:#ffde87}
+.arena-launch small,.arena-launch strong {display:block}
+.arena-launch small {color:#e3f2ff;font-size:12px}
+.arena-launch>svg:last-child {margin-left:auto}
+.free-arena {
+  max-width:570px;width:100%;margin:auto;display:grid;gap:15px;grid-template-columns:minmax(0,1fr);
+  padding:calc(20px + var(--safe-top,0px)) 16px calc(30px + var(--safe-bottom,0px));color:var(--ink)
+}
+.free-arena header {justify-content:space-between;font-size:13px;letter-spacing:.09em}
+.free-arena button {min-height:44px}
+.free-arena p {line-height:1.55;font-size:14px;overflow-wrap:anywhere}
+.arena-clock {font-variant-numeric:tabular-nums;background:var(--panel-solid);padding:8px 12px;border-radius:18px;letter-spacing:normal}
+.arena-clock[data-low=true] {background:#aa2443;color:white}
+.free-arena .arena-field {
+  padding:24px 14px;text-align:center;color:#fff;
+  background:radial-gradient(ellipse at 50% 0,#147df3a8,transparent 60%),linear-gradient(145deg,#081a45ef,#192963ea 60%,#451958ef)
+}
+.arena-field>svg {color:#ffdc78;margin:0 auto 8px}
+.arena-field h1 {font-size:28px;font-weight:800;letter-spacing:-.04em;margin-bottom:18px}
+.arena-fighters,.arena-actions {display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.arena-fighters section {display:grid;align-content:start;gap:6px;min-width:0;padding:14px 10px;border-radius:17px;background:#07163373;border:1px solid #a0daff57;--tone:#ff81a8}
+.arena-fighters [data-me=true] {--tone:#3ae6dc}
+.arena-fighters h2 {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:750}
+.arena-fighters small {color:var(--tone);font-size:11px;letter-spacing:.06em}
+.arena-fighters progress {width:100%;height:8px}
+.arena-actions {grid-template-columns:repeat(3,minmax(0,1fr))}
+.arena-actions button {display:grid;justify-items:center;gap:6px;padding:16px 4px}
+.arena-actions small {font-size:11px}
+.arena-actions button[aria-pressed=true] {background:#154fb7;color:white;border-color:#45e2ff}
+.arena-play {justify-content:center;font-weight:750}
+.arena-exit {color:var(--ink-muted);font-size:13px}
+.arena-log h2 {font-weight:750;margin-bottom:8px}
+.arena-log p+p,.free-arena details p+p {margin-top:8px;color:var(--ink-muted)}
+.free-arena [role=alert] button {font-weight:700;text-decoration:underline}
+@media(prefers-reduced-motion:no-preference){
+  [data-motion=true] .arena-actions button {transition:transform .15s}
+  [data-motion=true] .arena-actions button:active {transform:scale(.94)}
+  [data-motion=true] .arena-fighters progress::-webkit-progress-value {transition:width .35s ease-out}
+  [data-motion=true] .arena-log p:first-of-type {animation:pe-arrive .26s ease-out}
+}
+
+@media(min-width:900px){.home-grid .arena-launch{grid-column:1/-1;grid-row:1}.home-grid:has(.arena-launch) .trainer-card{grid-row:2/4}.home-grid:has(.arena-launch) .daily{grid-row:2}.home-grid:has(.arena-launch) .destinations{grid-row:4}.home-grid:has(.arena-launch) .quest-log{grid-row:3/6}.home-grid:has(.arena-launch) .price-reference{grid-row:5}}

@@ -134,3 +134,11 @@
 .trainer-shell[data-lite=true] .night-sky :is(i,svg,.sky-weather){display:none}
 .dex-loading {height:240px;background:linear-gradient(110deg,var(--panel-inner) 15%,#ffffff4a 48%,var(--panel-inner) 80%) 0 0/250% 100%;border-radius:18px;display:grid;place-items:center}
 @media(prefers-reduced-motion:no-preference){.trainer-shell[data-motion=true] .dex-loading{animation:pe-shine 1.6s infinite}}
+
+html[data-paused] .trainer-shell *,html[data-paused] .trainer-shell *::before,html[data-paused] .trainer-shell *::after {animation-play-state:paused!important}
+.trainer-shell .dex-grid .pe-pane,.trainer-shell .specimen {backdrop-filter:none;-webkit-backdrop-filter:none}
+@media(pointer:coarse){
+  .trainer-shell .sky-weather {animation-duration:20s}
+  .trainer-shell .night-sky::before,.trainer-shell .night-sky::after {animation:none}
+  .trainer-shell .rank-row,.trainer-shell .specimen,.trainer-shell .guild-row {animation:none;content-visibility:auto;contain-intrinsic-size:auto 90px}
+}

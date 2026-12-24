@@ -14,6 +14,13 @@ const dex = Object.entries(stats).map(([key, row])=>{
   return {...row,id,gen,parent,abilities,hidden,name:row.name.replaceAll("-"," ")};
 });
 const species = new Map(dex.map(m=>[m.id,m]));
+const childrenOf=new Map<number,number[]>();
+for(const entry of dex){
+  if(!entry.parent)continue;
+  const siblings=childrenOf.get(entry.parent)??[];
+  siblings.push(entry.id);
+  childrenOf.set(entry.parent,siblings);
+}
 const types = [...new Set(dex.flatMap(m=>m.types))].sort();
 const no = (id:number) => "#"+String(id).padStart(3,"0");
 const artwork = (id:number) => "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/"+id+".png";
@@ -32,8 +39,8 @@ function lineage(id:number): number[][] {
   let root=entry;
   while(root.parent && species.has(root.parent)) root=species.get(root.parent)!;
   const branches=(n:number):number[][]=>{
-    const children=dex.filter(m=>m.parent===n);
-    return children.length ? children.flatMap(c=>branches(c.id).map(path=>[n,...path])) : [[n]];
+    const children=childrenOf.get(n)??[];
+    return children.length ? children.flatMap(c=>branches(c).map(path=>[n,...path])) : [[n]];
   };
   return branches(root.id);
 }

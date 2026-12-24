@@ -17,9 +17,9 @@ import { RankPath } from "@/components/Insignia";
 import { Navigation } from "@/components/Navigation";
 import { HomeTab } from "@/components/HomeTab";
 import { BattleTab } from "@/components/BattleTab";
-import { GuildTab } from "@/components/GuildTab";
-import { LeaderboardTab } from "@/components/LeaderboardTab";
-import { ProfileTab } from "@/components/ProfileTab";
+const GuildTab=lazy(()=>import("@/components/GuildTab").then(m=>({default:m.GuildTab})));
+const LeaderboardTab=lazy(()=>import("@/components/LeaderboardTab").then(m=>({default:m.LeaderboardTab})));
+const ProfileTab=lazy(()=>import("@/components/ProfileTab").then(m=>({default:m.ProfileTab})));
 import { withDeadline } from "@/lib/requestDeadline";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { TrainerShell } from "@/components/TrainerShell";
@@ -29,7 +29,28 @@ import {
   triggerTelegramHaptic,
 } from "@/lib/telegram";
 
-export default function PokeEmpireMiniApp() {
+const FreeArena=lazy(()=>import("@/components/FreeArena"));
+
+const subscribe=()=>()=>{};
+export default function PokeEmpireMiniApp(){
+  const hydrated=React.useSyncExternalStore(subscribe,()=>true,()=>false);
+  if(!hydrated)return <LoadingScreen/>;
+  return <Entry/>;
+}
+
+function Entry(){
+  const [room,setRoom]=useState<string|null>(()=>{
+    const start=new URLSearchParams(getTelegramWebApp()?.initData??"").get("start_param")??"";
+    if(start==="pvp")return "";
+    return /^pvp_[a-zA-Z0-9_-]{12,48}$/.test(start)?start.slice(4):null;
+  });
+  const close=useCallback(()=>setRoom(null),[]);
+  const open=useCallback(()=>{window.scrollTo(0,0);setRoom("");},[]);
+  if(room!==null)return <Suspense fallback={<LoadingScreen/>}><FreeArena room={room} close={close}/></Suspense>;
+  return <Dashboard openArena={open}/>;
+}
+
+function Dashboard({openArena}:{openArena:()=>void}) {
   const [startDex, setStartDex] = useState(false);
   const [collectionOpen, setCollectionOpen] = useState(false);
   const [rosterError, setRosterError] = useState(false);
@@ -527,6 +548,7 @@ export default function PokeEmpireMiniApp() {
               triggerTelegramHaptic("light");
               navigate(tab);
             }}
+            onPvp={openArena}
             onDex={()=>openCollection(true)}
             onCollection={()=>openCollection()}
             onClaimDaily={handleClaimDaily}
@@ -549,17 +571,19 @@ export default function PokeEmpireMiniApp() {
           />
         )}
 
-        {activeTab === "guild" && (
+        <Suspense fallback={<div className="dex-loading" role="status">Opening tab…</div>}>
+        {!collectionOpen && activeTab === "guild" && (
           <GuildTab player={player} onRefreshPlayer={refreshPlayer} />
         )}
 
-        {activeTab === "leaderboard" && (
+        {!collectionOpen && activeTab === "leaderboard" && (
           <LeaderboardTab player={player} />
         )}
 
         {!collectionOpen && activeTab === "profile" && (
           <ProfileTab onCollection={()=>openCollection()} player={player} roster={roster} onRefreshPlayer={async()=>{await Promise.all([refreshPlayer(),loadUserData()]);}} />
         )}
+        </Suspense>
       </main>
 
       {/* FORFEIT CONFIRMATION MODAL */}

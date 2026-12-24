@@ -1,0 +1,80 @@
+import {randomUUID} from "node:crypto";
+import {NextRequest,NextResponse} from "next/server";
+import {requireUser} from "@/lib/auth";
+import {queryDb,withTransaction} from "@/lib/db";
+import {enter,expire,leave,lobby,play,snapshot,type Arena} from "@/lib/freeArena";
+
+let ready:Promise<unknown>|undefined;
+function setup(){
+  return ready??=queryDb(`
+    CREATE TABLE IF NOT EXISTS miniapp_free_arena(
+      id uuid PRIMARY KEY, host bigint NOT NULL, guest bigint,
+      room text NOT NULL, state jsonb NOT NULL, touched timestamptz NOT NULL DEFAULT now(),
+      CHECK(guest IS NULL OR host<>guest)
+    );
+    CREATE INDEX IF NOT EXISTS arena_host ON miniapp_free_arena(host,touched DESC);
+    CREATE INDEX IF NOT EXISTS arena_guest ON miniapp_free_arena(guest,touched DESC);
+    CREATE INDEX IF NOT EXISTS arena_queue ON miniapp_free_arena(room,touched) WHERE guest IS NULL;
+  `).catch(err=>{ready=undefined;throw err;});
+}
+type Row={state:Arena;host:string;guest:string|null};
+const reply=(match:ReturnType<typeof snapshot>|null)=>NextResponse.json({match},{headers:{"Cache-Control":"no-store"}});
+
+export async function POST(req:NextRequest){
+  const auth=await requireUser(req);
+  if(!auth.ok)return auth.response;
+  const body=await req.json().catch(()=>null);
+  if(!["join","sync","move","leave"].includes(body?.action))
+    return NextResponse.json({error:"Unknown action"},{status:400});
+  const room=body.room??"";
+  if(typeof room!=="string"||!/^([a-zA-Z0-9_-]{12,48})?$/.test(room))
+    return NextResponse.json({error:"Invalid room"},{status:400});
+  const uid=auth.userId;
+  try{
+    await setup();
+    return await withTransaction(async client=>{
+      const joining=body.action==="join";
+      if(joining){
+        // Serialize the short pairing step across app instances.
+        await client.query("SELECT pg_advisory_xact_lock(71240951)");
+        await client.query("DELETE FROM miniapp_free_arena WHERE touched < now()-interval '1 day'");
+      }
+      const {rows}=await client.query<Row>(`
+        SELECT host,guest,state FROM miniapp_free_arena
+        WHERE (host=$1 OR guest=$1) AND touched > now()-interval '1 day'
+        ORDER BY touched DESC LIMIT 1 FOR UPDATE`,[uid]);
+      const current=rows[0];
+      const now=Date.now();
+      if(current){
+        const s=current.state;
+        const seat=String(current.host)===String(uid)?0:1;
+        let changed=expire(s,now);
+        if(body.id===s.id&&!changed){
+          if(body.action==="leave")changed=leave(s,seat);
+          if(body.action==="move")changed=play(s,seat,body.round,body.move,now);
+        }
+        if(changed)await client.query("UPDATE miniapp_free_arena SET state=$1,touched=clock_timestamp() WHERE id=$2",[s,s.id]);
+        if(!joining||s.phase!=="finished")return reply(snapshot(s,seat,now));
+      }
+      if(!joining)return reply(null);
+      const names=await client.query("SELECT COALESCE(NULLIF(nickname,''),username,'Trainer') AS name FROM users WHERE id=$1",[uid]);
+      if(!names.rows.length)return NextResponse.json({error:"Open the bot and use /start first."},{status:403});
+      const name=String(names.rows[0].name).slice(0,32);
+      const waiting=await client.query<Row>(`
+        SELECT host,guest,state FROM miniapp_free_arena
+        WHERE guest IS NULL AND host<>$1 AND room=$2 AND state->>'phase'='waiting'
+          AND (state->>'deadline')::bigint>$3 ORDER BY touched LIMIT 1 FOR UPDATE`,[uid,room,Date.now()]);
+      const s=waiting.rows[0]?.state;
+      const start=Date.now();
+      if(s&&enter(s,name,start)){
+        await client.query("UPDATE miniapp_free_arena SET guest=$1,state=$2,touched=clock_timestamp() WHERE id=$3",[uid,s,s.id]);
+        return reply(snapshot(s,1,start));
+      }
+      const fresh=lobby(randomUUID(),name,start);
+      await client.query("INSERT INTO miniapp_free_arena(id,host,room,state) VALUES($1,$2,$3,$4)",[fresh.id,uid,room,fresh]);
+      return reply(snapshot(fresh,0,start));
+    });
+  }catch{
+    return NextResponse.json({error:"Arena unavailable. Try reconnecting."},{status:503});
+  }
+}

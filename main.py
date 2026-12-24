@@ -32,6 +32,7 @@ from utils.membership import MembershipMiddleware
 
 # Import Routers
 from handlers import (
+    free_pvp,
     start,
     profile,
     catch,
@@ -162,6 +163,7 @@ async def register_bot_commands(bot: Bot):
         BotCommand(command="start", description="🚀 Open primary Hub Dashboard"),
         BotCommand(command="check", description="🔍 Check Pokémon card & details"),
         BotCommand(command="c", description="🔍 Check Pokémon card (Quick)"),
+        BotCommand(command="pvp", description="Free trainer duel · 20s turns"),
         BotCommand(command="profile", description="👤 Check Trainer coins & metrics"),
         BotCommand(command="sync", description="🔄 Sync Telegram name and username with bot"),
         BotCommand(command="setname", description="✏️ Set custom in-game display name"),
@@ -663,6 +665,7 @@ async def main():
         
         # Main bot handles RPG gameplay and redirects game commands to PokeArena
         dp.include_router(admin.router)
+        dp.include_router(free_pvp.router)
         dp.include_router(start.router)
         dp.include_router(profile.router)
         dp.include_router(catch.router)
@@ -783,6 +786,7 @@ async def main():
     else:
         logger.info("⚡ Single-Bot Mode active: All gameplay and mini-games handled on PokeEmpire.")
         dp.include_router(admin.router)
+        dp.include_router(free_pvp.router)
         dp.include_router(start.router)
         dp.include_router(profile.router)
         dp.include_router(catch.router)

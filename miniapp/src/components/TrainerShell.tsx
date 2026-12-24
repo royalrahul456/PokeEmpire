@@ -178,7 +178,13 @@ export function EffectsSettings() {
 }
 
 export function TrainerShell({ children, view }: { children: ReactNode; view: string }) {
-  const [lite,setLite]=useState(()=>saved("lite")==="on");
+  const [lite,setLite]=useState(()=>{
+    const setting=saved("lite");
+    if(setting)return setting==="on";
+    if(typeof navigator==="undefined")return false;
+    const memory=(navigator as Navigator & {deviceMemory?:number}).deviceMemory;
+    return (memory??8)<=4 || (navigator.hardwareConcurrency||8)<=4;
+  });
   function toggleLite(){setLite(!lite);remember("lite",lite?"off":"on");}
   const [weather,setWeather]=useState(()=>saved("sky","clear"));
   const [sky,updateSky]=useState(localSky);
@@ -188,10 +194,14 @@ export function TrainerShell({ children, view }: { children: ReactNode; view: st
   const mixer=useRef<ReturnType<typeof soundscape>|null>(null);
   useEffect(()=>{
     const engine=soundscape();mixer.current=engine;
-    const pause=()=>{if(document.hidden)engine.stop();else updateSky(localSky());};
+    const pause=()=>{
+      document.documentElement.toggleAttribute("data-paused",document.hidden);
+      if(document.hidden)engine.stop();else updateSky(localSky());
+    };
+    pause();
     document.addEventListener("visibilitychange",pause);
     const tick=setInterval(()=>updateSky(localSky()),60000);
-    return ()=>{clearInterval(tick);engine.dispose();mixer.current=null;document.removeEventListener("visibilitychange",pause);};
+    return ()=>{document.documentElement.removeAttribute("data-paused");clearInterval(tick);engine.dispose();mixer.current=null;document.removeEventListener("visibilitychange",pause);};
   },[]);
   function adjust(key:keyof Levels,n:number){
     const next={...levels,[key]:n};

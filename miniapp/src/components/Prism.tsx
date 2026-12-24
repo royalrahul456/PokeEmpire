@@ -15,20 +15,31 @@ export function typeLight(types:string[]):CSSProperties {
   return {"--tone":color(types[0]),"--edge":color(types[1]??types[0])} as CSSProperties;
 }
 
+const frames=new WeakMap<HTMLElement,number>();
 function orient(e:PointerEvent<HTMLElement>) {
   const el=e.currentTarget;
+  if(e.pointerType==="touch" && e.type==="pointermove")return;
   if (el.matches("details[open]") || el.closest('[data-motion="false"]') ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const {clientX,clientY}=e;
+  cancelAnimationFrame(frames.get(el)??0);
+  frames.set(el,requestAnimationFrame(()=>{
+  frames.delete(el);
+  if(!el.isConnected)return;
   const box=el.getBoundingClientRect();
+  if(!box.width||!box.height)return;
   const clamp=(n:number)=>Math.min(1,Math.max(0,n));
-  const x=clamp((e.clientX-box.left)/box.width);
-  const y=clamp((e.clientY-box.top)/box.height);
+  const x=clamp((clientX-box.left)/box.width);
+  const y=clamp((clientY-box.top)/box.height);
   el.style.setProperty("--pitch", (4-8*y)+"deg");
   el.style.setProperty("--yaw", (7*x-3.5)+"deg");
   el.style.setProperty("--beam", x*100+"%");
   el.dataset.tilt="on";
+  }));
 }
 function release(e:PointerEvent<HTMLElement>) {
+  cancelAnimationFrame(frames.get(e.currentTarget)??0);
+  frames.delete(e.currentTarget);
   delete e.currentTarget.dataset.tilt;
 }
 export const tilt = {

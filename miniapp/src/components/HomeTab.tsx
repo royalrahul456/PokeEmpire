@@ -3,7 +3,7 @@
 import { useState } from "react";
 import {
   Check, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Compass,
-  Flame, MessageCircle, PawPrint, Shield, Sparkles, Star,
+  Swords, Flame, MessageCircle, PawPrint, Shield, Sparkles, Star,
 } from "lucide-react";
 import type { BotQuest, PlayerProfile, NavTab } from "@/types";
 import { MYSTERY_BOXES } from "@/lib/battleEngine";
@@ -15,6 +15,7 @@ interface HomeTabProps {
   player: PlayerProfile;
   quests: BotQuest[];
   onNavigate: (tab: NavTab) => void;
+  onPvp: () => void;
   onDex: () => void;
   onCollection: () => void;
   onClaimDaily: () => Promise<void>;
@@ -79,7 +80,7 @@ function QuestLog({ quests }: { quests: BotQuest[] }) {
   );
 }
 
-export function HomeTab({ onDex, player, quests, onNavigate, onCollection, onClaimDaily, isClaiming }: HomeTabProps) {
+export function HomeTab({ onPvp, onDex, player, quests, onNavigate, onCollection, onClaimDaily, isClaiming }: HomeTabProps) {
   const name = displayName(player.nickname, player.username);
   const goal = Math.max(1, player.next_level_xp);
   const streak = player.current_streak;
@@ -130,6 +131,10 @@ export function HomeTab({ onDex, player, quests, onNavigate, onCollection, onCla
           return <span key={day} data-hit={day<=streak} aria-label={"Day "+day+(day<=streak?", claimed":", upcoming")}>{day<=streak?"✓ ":""}{day}</span>;
         })}
       </div>
+      <button className="arena-launch" data-sound="slide" onClick={onPvp}>
+        <Swords size={24}/><span><strong>Free PvP</strong><small>Live trainer duel · 20s turns</small></span>
+        <ChevronRight size={19}/>
+      </button>
       <nav className="destinations" aria-label="Shortcuts">
         <button data-sound="slide" onClick={onCollection}>
           <Emblem name="collection" />

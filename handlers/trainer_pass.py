@@ -4,7 +4,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from aiogram import F, Router
-from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramForbiddenError
 from aiogram.filters import Command
 from aiogram.types import (BufferedInputFile, CallbackQuery, InlineKeyboardButton,
                            InlineKeyboardMarkup, InputMediaPhoto, Message)
@@ -20,6 +20,52 @@ from utils.trainer_pass import MILESTONES, Progress, render
 router = Router()
 log = logging.getLogger(__name__)
 PAGES = {"level": "⚡ Level", "streak": "🔥 Streak", "badges": "🏅 Badges"}
+
+
+LOADING = {
+    "level": "🎖 Building your trainer pass…",
+    "profile": "🐉 Preparing your trainer profile…",
+    "streak": "🔥 Calculating your streak…",
+    "badges": "🏅 Checking your achievements…",
+}
+
+
+class CardDelivery:
+    """Replace a private loading notice with the card, or clean up after fallback."""
+
+    def __init__(self, message, page):
+        self.message = message
+        self.page = page
+        self.notice = None
+
+    async def __aenter__(self):
+        if self.message.chat.type == "private":
+            try:
+                self.notice = await self.message.answer(LOADING[self.page], parse_mode=None)
+            except TelegramAPIError:
+                log.debug("Could not post card status", exc_info=True)
+        return self
+
+    async def photo(self, image, caption, markup):
+        if self.notice:
+            try:
+                media = InputMediaPhoto(media=image, caption=caption, parse_mode="HTML")
+                await self.notice.edit_media(media=media, reply_markup=markup)
+                self.notice = None
+                return
+            except TelegramBadRequest:
+                log.debug("Sending card separately", exc_info=True)
+        await self.message.answer_photo(photo=image, caption=caption, reply_markup=markup, parse_mode="HTML")
+
+    async def __aexit__(self, exc_type, exc, tb):
+        if self.notice:
+            try:
+                if exc_type:
+                    await self.notice.edit_text("Couldn’t load your card. Please try again.")
+                else:
+                    await self.notice.delete()
+            except TelegramAPIError:
+                log.debug("Could not clear card status", exc_info=True)
 
 
 def keyboard(uid, page, private):
@@ -80,7 +126,7 @@ async def image_file(page, progress):
         return None
 
 
-async def show_pass(message, user, db, page, *, edit=False):
+async def show_pass(message, user, db, page, *, edit=False, delivery=None):
     progress, caption = await build_pass(user, db, page)
     markup = keyboard(user.id, page, message.chat.type == "private")
     options = dict(caption=caption, parse_mode="HTML")
@@ -94,7 +140,7 @@ async def show_pass(message, user, db, page, *, edit=False):
             if edit:
                 await message.edit_media(media=InputMediaPhoto(media=image, **options), reply_markup=markup)
             else:
-                await message.answer_photo(photo=image, reply_markup=markup, **options)
+                await (delivery or CardDelivery(message, page)).photo(image, caption, markup)
             return
         except (TelegramBadRequest, TelegramForbiddenError):
             if edit:
@@ -104,11 +150,12 @@ async def show_pass(message, user, db, page, *, edit=False):
 
 @router.message(Command("pass", "trainer", ignore_mention=True))
 async def command_pass(message: Message, db: AsyncSession):
-    user = await db.get(User, message.from_user.id) if message.from_user else None
-    if not user:
-        await message.answer("Use /start to register your trainer first.")
-        return
-    await show_pass(message, user, db, "level")
+    async with CardDelivery(message, "level") as delivery:
+        user = await db.get(User, message.from_user.id) if message.from_user else None
+        if not user:
+            await message.answer("Use /start to register your trainer first.")
+            return
+        await show_pass(message, user, db, "level", delivery=delivery)
 
 
 @router.callback_query(F.data.startswith("pass:"))
@@ -135,6 +182,9 @@ async def open_pass(callback: CallbackQuery, db: AsyncSession):
     await callback.answer()
     if not isinstance(callback.message, Message) or callback.message.chat.type != "private":
         return
-    user = await db.get(User, callback.from_user.id)
-    if user:
-        await show_pass(callback.message, user, db, "level")
+    async with CardDelivery(callback.message, "level") as delivery:
+        user = await db.get(User, callback.from_user.id)
+        if user:
+            await show_pass(callback.message, user, db, "level", delivery=delivery)
+        else:
+            await callback.message.answer("Use /start to register your trainer first.")

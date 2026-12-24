@@ -117,3 +117,46 @@ def streak_card(name, current, best, rank, caught, frozen, shields, broken):
         f"{'🟦' * caught}{'⬜' * left}  {caught} / 3\n{tip}</blockquote>\n"
         f"❄️ Freeze shields available  ·  <b>{shields}</b>"
     )
+
+def profile_caption(p, *, name, uid, title, vip, guild_html, favorite, coins, gems,
+                    rank, species, rarities, forms):
+    """Keep the next goals visible and the collection breakdown expandable."""
+    from utils.trainer_pass import MILESTONES
+
+    lines = [
+        f"<b>{label(name)}</b>{'  👑 VIP' if vip else ''}  ·  {label(title)}",
+    ]
+    if guild_html:
+        lines.append(guild_html)
+    lines.append(f"💰 <b>{coins:,}</b> coins    💎 <b>{gems:,}</b> gems")
+    lines.append("")
+    if p.earned < len(MILESTONES):
+        badge, goal = MILESTONES[p.earned]
+        lines.extend([
+            f"<blockquote><b>Next badge  ·  {escape(badge)}</b>",
+            f"<code>{meter(p.count, goal)}</code>  {p.count:,} / {goal:,}",
+            f"Catch <b>{goal-p.count:,}</b> more Pokémon to unlock it.</blockquote>",
+        ])
+    else:
+        lines.append(f"<blockquote>🏆 <b>All {len(MILESTONES)} collection badges earned!</b></blockquote>")
+    if p.level >= 100:
+        lines.append("⚡ <b>Level 100</b>  ·  Maximum level reached")
+    else:
+        lines.append(f"⚡ <b>{max(0, p.required-p.xp):,} XP</b> to level {p.level+1}")
+    lines.extend([
+        "",
+        "<blockquote expandable><b>📖 Collection details</b>",
+        f"#{rank:,} by collection  ·  {p.shiny:,} shiny",
+        f"Pokédex  ·  {p.unique:,} / {species:,} species",
+        f"🔥 {days(p.streak)}  ·  Best {days(p.best)}",
+        f"⭐ Favorite  ·  {label(favorite)}" if favorite else "⭐ Choose a favorite with /fav",
+        f"Trainer ID  ·  <code>{uid}</code>",
+        "", "<b>Rarities</b>", rarities, "", "<b>Special forms</b>",
+    ])
+    # Keep whole HTML lines, including when a guild uses many custom forms.
+    for line in forms:
+        if len("\n".join(lines + [line])) > 970:
+            lines.append("… More in your Pokédex")
+            break
+        lines.append(line)
+    return "\n".join(lines) + "</blockquote>"

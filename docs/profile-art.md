@@ -1,0 +1,7 @@
+# Trainer ID artwork
+
+Generated with ImageGen for `data/profile_dragon.png`.
+
+## Prompt
+
+Create a wide 1.88:1 horizontal illustration, edge to edge premium anime trading card background for a monster trainer identity card. Absolutely no lettering, no UI, no borders, no text. Composition is critical: entire LEFT 53 percent must be quiet, extremely dark midnight indigo sky, a few dim floating gold sparks only, to take white type added later. On the RIGHT HALF only, a spectacular close up three-quarter portrait of an ORIGINAL majestic celestial storm dragon looking left in profile, expressive bright turquoise glowing eye at x=73% y=32%, elegant sharp dark sapphire scales, two swept-back metallic gold antlers, windswept glowing mint and cyan mane with gold ornaments, ivory fangs, regal, charismatic and fierce. Head and neck fill the right half, snout ends at x=54%, horns sweep toward upper right. Large luminous pale amber full moon behind horns, swirling wisps of turquoise aurora and glowing amber embers, tiny distant layers of Japanese mountain ridges below. Rich stylized cel shaded fantasy anime splash illustration, beautiful confident ink outlines, cinematic turquoise rim lighting, premium collectible art, dramatic depth and exquisite intricate gilded details. Lower 27 percent will be covered by a stats panel so keep eyes and main features in upper two thirds. No balls, no orbs, no humans, no watermark.

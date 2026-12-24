@@ -1,4 +1,6 @@
-from handlers.trainer_pass import show_pass, image_file
+import asyncio
+from aiogram.types import BufferedInputFile, InputMediaPhoto
+from handlers.trainer_pass import CardDelivery, show_pass
 from utils.trainer_cards import streak_card, label
 import os
 import logging
@@ -846,28 +848,29 @@ async def cb_pokedex_set_filter(callback: CallbackQuery, db: AsyncSession):
 
 @router.message(Command("achievements", "achievement", ignore_mention=True))
 async def cmd_achievements(message: Message, db: AsyncSession):
-    user = message.from_user
-    if not user:
-        user_id = message.sender_chat.id if message.sender_chat else 0
-        nickname = "Trainer"
-    else:
-        user_id = user.id
-        nickname = user.first_name or "Trainer"
+    async with CardDelivery(message, "badges") as delivery:
+        user = message.from_user
+        if not user:
+            user_id = message.sender_chat.id if message.sender_chat else 0
+            nickname = "Trainer"
+        else:
+            user_id = user.id
+            nickname = user.first_name or "Trainer"
 
-    if not user_id:
-        await message.answer("⚠️ Please send commands as a personal user account.")
-        return
+        if not user_id:
+            await message.answer("⚠️ Please send commands as a personal user account.")
+            return
 
-    u_stmt = select(User).where(User.id == user_id)
-    u_res = await db.execute(u_stmt)
-    user_db = u_res.scalar_one_or_none()
+        u_stmt = select(User).where(User.id == user_id)
+        u_res = await db.execute(u_stmt)
+        user_db = u_res.scalar_one_or_none()
 
-    if not user_db:
-        user_db = User(id=user_id, username=user.username if user else None, nickname=nickname, coins=500)
-        db.add(user_db)
-        await db.commit()
+        if not user_db:
+            user_db = User(id=user_id, username=user.username if user else None, nickname=nickname, coins=500)
+            db.add(user_db)
+            await db.commit()
 
-    await show_pass(message, user_db, db, "badges")
+        await show_pass(message, user_db, db, "badges", delivery=delivery)
 
 @router.message(Command("balance", "bal", "coins", "wallet", ignore_mention=True))
 async def cmd_balance(message: Message, db: AsyncSession):
@@ -948,29 +951,30 @@ async def build_streak_view(user_id: int, display_name: str, db: AsyncSession):
 
 @router.message(Command("streak", "streaks", ignore_mention=True))
 async def cmd_streak(message: Message, db: AsyncSession):
-    user = message.from_user
-    if not user:
-        user_id = message.sender_chat.id if message.sender_chat else 0
-        username = None
-        nickname = "Trainer"
-    else:
-        user_id = user.id
-        username = user.username
-        nickname = user.first_name or "Trainer"
+    async with CardDelivery(message, "streak") as delivery:
+        user = message.from_user
+        if not user:
+            user_id = message.sender_chat.id if message.sender_chat else 0
+            username = None
+            nickname = "Trainer"
+        else:
+            user_id = user.id
+            username = user.username
+            nickname = user.first_name or "Trainer"
 
-    if not user_id:
-        await message.answer("⚠️ Please send commands as a personal user account.")
-        return
-    
-    stmt = select(User).where(User.id == user_id)
-    res = await db.execute(stmt)
-    user_db = res.scalar_one_or_none()
-    if not user_db:
-        user_db = User(id=user_id, username=username, nickname=nickname, coins=500)
-        db.add(user_db)
-        await db.commit()
+        if not user_id:
+            await message.answer("⚠️ Please send commands as a personal user account.")
+            return
 
-    await show_pass(message, user_db, db, "streak")
+        stmt = select(User).where(User.id == user_id)
+        res = await db.execute(stmt)
+        user_db = res.scalar_one_or_none()
+        if not user_db:
+            user_db = User(id=user_id, username=username, nickname=nickname, coins=500)
+            db.add(user_db)
+            await db.commit()
+
+        await show_pass(message, user_db, db, "streak", delivery=delivery)
 
 @router.message(Command("streaklb", "slb", "streakslb", "streaksleaderboard", ignore_mention=True))
 async def cmd_streak_leaderboard(message: Message, db: AsyncSession):
@@ -1026,12 +1030,27 @@ async def cmd_streak_leaderboard(message: Message, db: AsyncSession):
     )
     await message.answer(text, parse_mode="HTML")
 
+async def profile_photo(bot, user_id):
+    try:
+        photos = await bot.get_user_profile_photos(user_id=user_id, limit=1)
+        if photos.photos and photos.photos[0]:
+            stream = await bot.download(photos.photos[0][0])
+            return stream.read()
+    except Exception:
+        logger.debug("Telegram avatar unavailable", exc_info=True)
+    return None
+
+
 @router.message(Command("profile", ignore_mention=True))
 async def cmd_profile(message: Message, db: AsyncSession):
+    async with CardDelivery(message, "profile") as delivery:
+        await show_profile(message, db, message.from_user, delivery=delivery)
+
+
+async def show_profile(message, db, user, callback=None, *, delivery=None):
     profile_card = None
     builder = None
     try:
-        user = message.from_user
         if not user:
             user_id = message.sender_chat.id if message.sender_chat else 0
             username = None
@@ -1081,9 +1100,6 @@ async def cmd_profile(message: Message, db: AsyncSession):
         all_cached = get_all_cached_pokemon()
         total_species = len(all_cached) if all_cached else (await db.scalar(select(func.count(Pokemon.id))) or 1)
 
-        dex_pct = (unique_caught / total_species) * 100
-        dex_bar = get_progress_bar(unique_caught, total_species, 10, fill_char="▰", empty_char="▱")
-
         rarity_stmt = select(Pokemon.rarity, func.count(UserPokemon.id)).join(UserPokemon, UserPokemon.pokemon_id == Pokemon.id).where(UserPokemon.user_id == user_id).group_by(Pokemon.rarity)
         rarity_res = await db.execute(rarity_stmt)
         rarity_counts = {r: count for r, count in rarity_res.all()}
@@ -1116,9 +1132,7 @@ async def cmd_profile(message: Message, db: AsyncSession):
         for idx, (name, icon) in custom_forms.items():
             if idx not in {1, 2, 3, 4, 5} and form_counts.get(idx):
                 forms_lines.append(f"{html.escape(str(icon))} {label(name, 22)}  ·  {form_counts[idx]:,}")
-        forms_breakdown_text = "\n".join(forms_lines)
 
-        formatted_coins = f"{user_db.coins:,}"
         user_nickname = (user_db.profile_name or user_db.nickname) if (user_db and (user_db.profile_name or user_db.nickname)) else first_name
 
         rank_stmt = (
@@ -1163,14 +1177,10 @@ async def cmd_profile(message: Message, db: AsyncSession):
         lvl = user_db.trainer_level or 1
         xp = user_db.trainer_xp or 0
         req_xp = get_xp_required_for_next_level(lvl)
-        xp_pct = min(100, int((xp / req_xp) * 100)) if req_xp > 0 else 0
-        xp_filled = xp_pct // 10
-        xp_bar = "█" * xp_filled + "░" * (10 - xp_filled)
         title = get_trainer_title(lvl)
 
         gems = getattr(user_db, "poke_gems", 0) or 0
         from utils.vip import is_user_vip
-        vip_tag = " [👑 VIP]" if is_user_vip(user_db) else ""
 
         # Guild info & animated flag
         from database.models import Guild, GuildMember
@@ -1181,42 +1191,57 @@ async def cmd_profile(message: Message, db: AsyncSession):
         guild_line = ""
         if user_guild:
             u_flag = format_guild_flag(getattr(user_guild, "flag", "🛡️"))
-            guild_line = f"{u_flag} <b>{label(user_guild.name)}</b>  ·  {label(user_guild.tag)}\n"
+            guild_line = f"{u_flag} <b>{label(user_guild.name, 28)}</b>"
+            if user_guild.tag:
+                guild_line += f"  ·  {label(user_guild.tag, 12)}"
 
         from handlers.titles_flex import get_user_title_badge
         eq_title = get_user_title_badge(user_db)
 
-        profile_card = (
-            f"🏅 <b>{label(user_nickname)}</b>{vip_tag}  ·  #{rank_position:,} by collection\n"
-            f"{label(eq_title)}  ·  ID <code>{user_db.id}</code>\n"
-            f"{guild_line}\n"
-            f"<blockquote><b>Level {lvl}</b>  ·  {label(title)}\n"
-            f"<code>{xp_bar}</code>  {xp_pct}%\n"
-            f"{xp:,} / {req_xp:,} XP</blockquote>\n"
-            f"💰 {formatted_coins} coins  ·  💎 {gems:,} gems\n\n"
-            f"<b>Pokédex  ·  {dex_pct:.1f}%</b>\n"
-            f"<code>{dex_bar}</code>  {unique_caught:,} / {total_species:,}\n"
-            f"🎒 {total_caught:,} Pokémon  ·  ✨ {total_shiny:,} shiny\n"
-            f"⭐ Favorite  ·  {label(fav_name)}\n"
-            f"🔥 Streak  ·  {current_streak} days  ·  Best {best_streak}\n\n"
-            f"<blockquote expandable><b>Rarities</b>\n{rarity_breakdown_text}\n\n"
-            f"<b>Special forms</b>\n{forms_breakdown_text}</blockquote>"
+        from utils.profile_id import render_profile
+        from utils.trainer_pass import Progress
+        from utils.trainer_cards import profile_caption
+        progress = Progress(lvl, xp, req_xp, total_caught, unique_caught, total_shiny,
+                            current_streak, best_streak, 0, 0)
+        favorite = fav_name if fav_name != "None (Random Bag)" else None
+        profile_card = profile_caption(
+            progress, name=user_nickname, uid=user_id, title=eq_title, vip=is_user_vip(user_db),
+            guild_html=guild_line, favorite=favorite, coins=user_db.coins or 0, gems=gems,
+            rank=rank_position, species=total_species, rarities=rarity_breakdown_text, forms=forms_lines,
         )
+        cover = bool(callback and callback.data.startswith("profile_cover_"))
         builder = InlineKeyboardBuilder()
-        builder.row(InlineKeyboardButton(text="📖 View Pokédex", callback_data=f"pd_page_{user_id}_1_All"))
+        buttons = [InlineKeyboardButton(text="📖 Pokédex", callback_data=f"pd_page_{user_id}_1_All")]
+        if cover:
+            buttons.append(InlineKeyboardButton(text="🪪 Trainer ID", callback_data=f"profile_view_{user_id}"))
+        elif fav_val or get_custom_cover("profile")[1] or get_custom_cover("pokedex")[1]:
+            buttons.append(InlineKeyboardButton(text="⭐ Cover", callback_data=f"profile_cover_{user_id}"))
+        builder.row(*buttons)
         if message.chat.type == "private":
-            builder.row(InlineKeyboardButton(text="🎖 Open trainer pass", callback_data="open_trainer_pass", style="primary"))
-        if not fav_val and not get_custom_cover("profile")[1] and not get_custom_cover("pokedex")[1]:
-            from utils.trainer_pass import Progress
-            pass_data = Progress(lvl, xp, req_xp, total_caught, unique_caught, total_shiny,
-                                 current_streak, best_streak, 0, 0)
-            picture = await image_file("level", pass_data)
-            if picture:
-                try:
-                    await message.answer_photo(photo=picture, caption=profile_card, reply_markup=builder.as_markup(), parse_mode="HTML")
-                    return
-                except Exception:
-                    logger.warning("Could not send the profile graphic, using the trainer cover")
+            builder.row(InlineKeyboardButton(text="🎖 Trainer pass", callback_data="open_trainer_pass", style="primary"))
+        markup = builder.as_markup()
+        if not cover:
+            try:
+                portrait = await asyncio.wait_for(profile_photo(message.bot, user_id), timeout=2)
+            except asyncio.TimeoutError:
+                portrait = None
+            try:
+                data = await asyncio.to_thread(render_profile, progress, " ".join(user_nickname.split())[:64],
+                                               title.split(" ", 1)[-1], rank_position, portrait,
+                                               total_species=total_species, guild=user_guild.name if user_guild else None,
+                                               favorite=favorite)
+                picture = BufferedInputFile(data, filename="trainer-id.jpg")
+                if callback:
+                    media = InputMediaPhoto(media=picture, caption=profile_card, parse_mode="HTML")
+                    await message.edit_media(media=media, reply_markup=markup)
+                else:
+                    await delivery.photo(picture, profile_card, markup)
+                return
+            except Exception:
+                logger.warning("Could not display trainer ID, using cover", exc_info=True)
+        if callback:
+            await edit_player_cover_message(callback, user_id, profile_card, markup, db)
+            return
         await send_player_cover(
             chat_id=message.chat.id,
             user_id=user_id,
@@ -2098,166 +2123,15 @@ async def cb_search_noop(callback: CallbackQuery):
     await callback.answer()
 
 
+@router.callback_query(F.data.startswith("profile_cover_"))
 @router.callback_query(F.data.startswith("profile_view_"))
 async def cb_profile_view(callback: CallbackQuery, db: AsyncSession):
-    try:
-        parts = callback.data.split("_")
-        user_id = int(parts[2])
-
-        if callback.from_user.id != user_id:
-            await callback.answer("❌ This is not your profile!", show_alert=True)
-            return
-
-        count_stmt = select(func.count(UserPokemon.id)).where(UserPokemon.user_id == user_id)
-        count_res = await db.execute(count_stmt)
-        total_caught = count_res.scalar() or 0
-
-        unique_stmt = select(func.count(distinct(UserPokemon.pokemon_id))).where(UserPokemon.user_id == user_id)
-        unique_res = await db.execute(unique_stmt)
-        unique_caught = unique_res.scalar() or 0
-
-        total_species_stmt = select(func.count(Pokemon.id))
-        total_species_res = await db.execute(total_species_stmt)
-        total_species = total_species_res.scalar() or 1
-
-        dex_pct = (unique_caught / total_species) * 100
-        dex_bar = get_progress_bar(unique_caught, total_species, 10, fill_char="▰", empty_char="▱")
-
-        rarity_stmt = select(Pokemon.rarity, func.count(UserPokemon.id)).join(UserPokemon).where(UserPokemon.user_id == user_id).group_by(Pokemon.rarity)
-        rarity_res = await db.execute(rarity_stmt)
-        rarity_counts = {r: count for r, count in rarity_res.all()}
-
-        standard_breakdown = [
-            ("Common", "⚪️"),
-            ("Uncommon", "🟢"),
-            ("Medium", "🔵"),
-            ("Rare", "🟣"),
-            ("Epic", "🔮"),
-            ("Legendary", "🌟"),
-            ("Mythical", "🌌")
-        ]
-        
-        from utils.settings import get_all_custom_rarities
-        custom_rarities = await get_all_custom_rarities(db)
-
-        breakdown_lines = []
-        for r_name, r_emoji in standard_breakdown:
-            cnt = rarity_counts.get(r_name, 0)
-            breakdown_lines.append(f"├─➩ {r_emoji} {r_name}: {cnt}")
-            
-        rarity_breakdown_text = "\n".join(breakdown_lines)
-
-        form_counts_stmt = select(UserPokemon.form_index, func.count(distinct(UserPokemon.pokemon_id))).where(
-            UserPokemon.user_id == user_id, UserPokemon.form_index > 0
-        ).group_by(UserPokemon.form_index)
-        form_counts_res = await db.execute(form_counts_stmt)
-        form_counts = {fi: cnt for fi, cnt in form_counts_res.all()}
-        amv_count = form_counts.get(1, 0)
-        dmax_count = form_counts.get(2, 0)
-        gmax_count = form_counts.get(3, 0)
-        zmove_count = form_counts.get(4, 0)
-        terastal_count = form_counts.get(5, 0)
-
-        forms_lines = [
-            f"├─➩ 🎬 AMV / Art: {amv_count}",
-            f"├─➩ ⚡ Dmax: {dmax_count}",
-            f"├─➩ 💥 Gmax: {gmax_count}",
-            f"├─➩ 🌀 Z-Move: {zmove_count}",
-            f"├─➩ 🔮 Terastal: {terastal_count}"
-        ]
-        
-        standard_keys = {"Common", "Uncommon", "Medium", "Rare", "Epic", "Legendary", "Mythical", "Limited", "Limited Edition"}
-        for r_name, r_emoji in custom_rarities.items():
-            if r_name in standard_keys:
-                continue
-            cnt = 0
-            for r_c, count in rarity_counts.items():
-                if r_c and r_name and r_c.lower() == r_name.lower():
-                    cnt = count
-                    break
-            forms_lines.append(f"├─➩ {r_emoji} {r_name}: {cnt}")
-            
-        forms_breakdown_text = "\n".join(forms_lines)
-
-        u_stmt = select(User).where(User.id == user_id)
-        u_res = await db.execute(u_stmt)
-        user = u_res.scalar_one_or_none()
-        
-        formatted_coins = f"{user.coins:,}" if user else "0"
-        user_nickname = (user.profile_name or user.nickname) if (user and (user.profile_name or user.nickname)) else (callback.from_user.first_name or "Trainer")
-
-        rank_stmt = (
-            select(func.count())
-            .select_from(
-                select(UserPokemon.user_id)
-                .group_by(UserPokemon.user_id)
-                .having(func.count(UserPokemon.id) > total_caught)
-                .subquery()
-            )
-        )
-        rank_res = await db.execute(rank_stmt)
-        rank_position = (rank_res.scalar() or 0) + 1
-
-        from utils.streak import get_streak_data
-        s_data = await get_streak_data(user_id)
-        current_streak = s_data.get("current_streak", 0)
-        best_streak = s_data.get("best_streak", 0)
-
-        fav_val = await get_favorite_id(user_id, db)
-        fav_name = "None (Random Bag)"
-        if fav_val:
-            pokemon_id = None
-            form_index = 0
-            if "." in fav_val:
-                pq, fq = fav_val.split(".", 1)
-                if pq.isdigit() and fq.isdigit():
-                    pokemon_id = int(pq)
-                    form_index = int(fq)
-            elif fav_val.isdigit():
-                pokemon_id = int(fav_val)
-                
-            if pokemon_id:
-                poke_stmt = select(Pokemon.name).where(Pokemon.id == pokemon_id)
-                poke_res = await db.execute(poke_stmt)
-                p_name = poke_res.scalar()
-                if p_name:
-                    form_suffix = f" (Form {form_index})" if form_index > 0 else ""
-                    fav_name = f"{p_name.title()}{form_suffix}"
-
-        profile_card = (
-            f"╭──「 🏆 Trainer Profile 」\n"
-            f"├─➩ 🏓 User: {html.escape(user_nickname)}\n"
-            f"├─➩ 🆔 ID: <code>{user_id}</code>\n"
-            f"├─➩ 💰 Balance: <code>{formatted_coins} coins</code>\n"
-            f"├─➩ ⚡ Pokémon: {unique_caught} (Total Catches: {total_caught})\n"
-            f"├─➩ 🌍 Pokédex: {unique_caught}/{total_species} ({dex_pct:.3f}%)\n"
-            f"├─➩ 🎁 Progress:\n"
-            f"╰         {dex_bar}\n\n"
-            f"╭─ Cover & Streaks ─\n"
-            f"├─➩ ⭐ Favorite: <code>{html.escape(fav_name)}</code>\n"
-            f"├─➩ 🔥 Current Streak: <code>{current_streak} days</code>\n"
-            f"├─➩ 🏆 Best Streak: <code>{best_streak} days</code>\n"
-            f"╰───────────────────\n\n"
-            f"╭─ Rarity Breakdown ─\n"
-            f"{rarity_breakdown_text}\n"
-            f"╰───────────────────\n\n"
-            f"╭─ Forms Breakdown ─\n"
-            f"{forms_breakdown_text}\n"
-            f"╰───────────────────\n\n"
-            f"╭─ Global Rank ─\n"
-            f"├─➩ 🏆 Position: #{rank_position}\n"
-            f"╰───────────────────"
-        )
-        
-        builder = InlineKeyboardBuilder()
-        builder.row(InlineKeyboardButton(text="📖 View Pokédex", callback_data=f"pd_page_{user_id}_1_All"))
-        
-        await edit_player_cover_message(callback, user_id, profile_card, builder.as_markup(), db, parse_mode="HTML")
-        await callback.answer()
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        await callback.answer(f"❌ Error displaying profile: {e}", show_alert=True)
+    if callback.data.split("_", 2)[-1] != str(callback.from_user.id):
+        await callback.answer("Open your own trainer ID with /profile.", show_alert=True)
+        return
+    await callback.answer()
+    if isinstance(callback.message, Message):
+        await show_profile(callback.message, db, callback.from_user, callback)
 
 
 @router.message(Command("dex", ignore_mention=True))

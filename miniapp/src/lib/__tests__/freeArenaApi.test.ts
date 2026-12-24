@@ -1,6 +1,7 @@
 import {expect,it,vi} from "vitest";
 import {NextRequest} from "next/server";
 import {POST} from "@/app/api/free-pvp/route";
+import {roomForJoin} from "../arenaRoom";
 import type {Arena} from "@/lib/freeArena";
 
 const memory=vi.hoisted(()=>({
@@ -106,4 +107,27 @@ it("lets the original host rejoin after an expired private search",async()=>{
   const rejoined=await call(1,"join",{room});
   expect(rejoined.id).toBe(next.id);
   expect(rejoined.phase).toBe("playing");
+});
+
+it("uses typed codes and pasted invitations without falling back to public play",()=>{
+  const room="Abc_555-xyz789";
+  expect(roomForJoin(" "+room+" ","")).toBe(room);
+  expect(roomForJoin("https://t.me/TestBot?startapp=pvp_"+room,"another_room")).toBe(room);
+  expect(roomForJoin("short","")).toBeNull();
+  expect(roomForJoin("",room)).toBe(room);
+  expect(roomForJoin("","")).toBe("");
+});
+
+it("retains a private queue on reopen and lets both trainers join again after a game",async()=>{
+  memory.rows.length=0;
+  const room="invite_12345678";
+  const host=await call(1,"join",{room});
+  expect((await call(1,"sync",{resume:true})).id).toBe(host.id);
+  const guest=await call(2,"join",{room});
+  expect(guest.id).toBe(host.id);
+  await call(2,"leave",{id:host.id,room});
+  const next=await call(2,"join",{room});
+  expect(next.id).not.toBe(host.id);
+  expect((await call(1,"join",{room})).id).toBe(next.id);
+  expect((await call(2,"sync",{room})).phase).toBe("playing");
 });

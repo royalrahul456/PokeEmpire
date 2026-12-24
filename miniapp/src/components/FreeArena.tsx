@@ -2,6 +2,7 @@
 
 import {useCallback,useEffect,useRef,useState} from "react";
 import {ArrowLeft,Flag,Swords,Timer,ChevronRight} from "lucide-react";
+import {roomForJoin} from "@/lib/arenaRoom";
 import {apiFetch} from "@/lib/api";
 import {getTelegramWebApp,triggerTelegramHaptic} from "@/lib/telegram";
 import {withDeadline} from "@/lib/requestDeadline";
@@ -78,6 +79,8 @@ function Clock({end}:{end:number}){
 export default function FreeArena({room:initialRoom,close}:{room:string;close:()=>void}){
   const [room,setRoom]=useState(initialRoom);
   const [code,setCode]=useState("");
+  const targetRoom=roomForJoin(code,room);
+  const restoreRoom=useRef(!initialRoom);
   const [ids,pick]=useState<string[]>([]);
   const [match,setMatch]=useState<ArenaView|null>(null);
   const [end,setEnd]=useState(0);
@@ -89,36 +92,62 @@ export default function FreeArena({room:initialRoom,close}:{room:string;close:()
   const acting=useRef(false);
   const stopRequests=useCallback(()=>{request.current+=1;acting.current=false;},[]);
   function switchRoom(value:string){
-    if(value===room)return;
+    restoreRoom.current=false;
+    if(value===room){setCode("");report("");return;}
     stopRequests();current.current=null;setMatch(null);report("");setCode("");pending(true);setRoom(value);
   }
   const running=match?.phase==="playing"||match?.phase==="waiting";
-  const send=useCallback(async(action:"sync"|"join"|"move"|"leave",move?:Move,team?:string[])=>{
+  const send=useCallback(async(action:"sync"|"join"|"move"|"leave",move?:Move,team?:string[],destination=room)=>{
     if(acting.current)return;
     const serial=++request.current;
     const last=current.current;
     if(action!=="sync"){acting.current=true;pending(true);}
     try{
-      const data=await withDeadline(async signal=>{
-        const res=await apiFetch("/api/free-pvp",{method:"POST",signal,headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({action,move,team,room,id:last?.id,round:last?.round})});
-        const result=await res.json();
-        if(!res.ok)throw Error(result.error||"Could not connect.");
-        return result;
-      },15000);
+      async function requestMatch(operation:typeof action){
+        return withDeadline(async signal=>{
+          const res=await apiFetch("/api/free-pvp",{method:"POST",signal,headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({action:operation,move,team,room:destination,resume:operation==="sync"&&restoreRoom.current,id:last?.id,round:last?.round})});
+          const result=await res.json().catch(()=>null);
+          if(!res.ok || !result || !("match" in result)){
+            const message=res.status===401?"Reopen the Mini App from Telegram to refresh your session.":
+              result?.error||"Could not connect to the arena.";
+            throw Object.assign(Error(message+" ("+res.status+")"),{status:res.status});
+          }
+          return result;
+        },15000);
+      }
+      let data;
+      try{
+        data=await requestMatch(action);
+      }catch(error){
+        // A lost response can still mean the server paired us. Read back the
+        // same room before asking the trainer to submit their team again.
+        const status=(error as {status?:number}).status;
+        if(action!=="join" || (status && status<500) || serial!==request.current)throw error;
+        const recovered=await requestMatch("sync");
+        if(!recovered.match || recovered.match.phase==="finished")throw error;
+        data=recovered;
+      }
       if(serial!==request.current)return;
       const next:ArenaView|null=data.match;
+      restoreRoom.current=false;
+      if(action==="join")setCode("");
+      if(next && typeof data.room==="string")setRoom(data.room);
+      else if(action==="join")setRoom(destination);
       report("");
-      if(next&&next.round!==last?.round)triggerTelegramHaptic("light");
+      if(next&&next.round!==last?.round){try{triggerTelegramHaptic("light");}catch{/* Optional on older Telegram clients. */}}
       if(next&&next.deadline!==last?.deadline)setEnd(Date.now()+next.deadline-next.now);
-      if(next?.phase==="finished"&&last?.phase==="playing")pick([]);
+      if(next?.phase==="waiting"&&last?.phase!=="waiting")window.scrollTo(0,0);
       if(next?.phase==="playing"&&last?.phase!=="playing")window.scrollTo(0,0);
       current.current=next;
       if(!next||!last||last.id!==next.id||last.phase!==next.phase||last.round!==next.round||
           next.players.some((p,i)=>p.locked!==last.players[i]?.locked))setMatch(next);
       if(next?.phase!==last?.phase)ask(false);
     }catch(e){
-      if(serial===request.current)report((e as Error).message||"Reconnect to the arena.");
+      if(serial===request.current){
+        report((e as Error).name==="AbortError"?"Connection timed out. Tap Reconnect.":(e as Error).message||"Reconnect to the arena.");
+        if(action==="join")window.scrollTo(0,0);
+      }
     }finally{
       if(serial===request.current){acting.current=false;pending(false);}
     }
@@ -185,17 +214,18 @@ export default function FreeArena({room:initialRoom,close}:{room:string;close:()
         {room&&<p>Room <code>{room}</code></p>}
         {!running&&<form className="live-room" onSubmit={e=>{
           e.preventDefault();
-          if(/^[a-zA-Z0-9_-]{12,48}$/.test(code.trim()))switchRoom(code.trim());
+          if(targetRoom!==null && ids.length===3 && targetRoom)void send("join",undefined,ids,targetRoom);
+          else if(targetRoom!==null)switchRoom(targetRoom);
           else report("Enter the complete room code from your friend.");
         }}>
-          <input aria-label="Room code" placeholder="Friend’s room code" value={code} onChange={e=>setCode(e.target.value)} autoCapitalize="none" autoCorrect="off"/>
-          <button disabled={busy}>Use code</button>
+          <input aria-label="Room code" disabled={busy} placeholder="Paste room code or Telegram invite" value={code} onChange={e=>setCode(e.target.value)} autoCapitalize="none" autoCorrect="off"/>
+          <button disabled={busy||!code.trim()}>{ids.length===3?"Join room":"Use code"}</button>
           <button type="button" disabled={busy} onClick={()=>switchRoom(room?"":Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>b.toString(16).padStart(2,"0")).join(""))}>
             {room?"Public queue":"Create room"}
           </button>
         </form>}
       </section>}
-      {error&&<p role="alert">{error} <button onClick={()=>void send("sync")}>Reconnect</button></p>}
+      {error&&<p role="alert">{error} <button onClick={()=>void send("sync",undefined,undefined,running?room:targetRoom??room)}>Reconnect</button></p>}
       {match?.phase==="playing"&&mine&&rival&&<>
         <p role="status">{mine.locked?"Choice locked. Waiting for your rival.":rival.locked?"Rival ready · Choose an attack or switch":"Attack or switch Pokémon"}</p>
         <div className="arena-actions">{mine.team[mine.active].moves.map((move,slot)=>
@@ -212,8 +242,9 @@ export default function FreeArena({room:initialRoom,close}:{room:string;close:()
           <b>{p.name}</b><small>{p.hp}/{p.maxHp} HP</small>
         </button>)}</div>}
       {!running&&<Picker ids={ids} pick={pick}/>}
-      {!running&&<button className="arena-play" data-sound="reveal" disabled={busy||ids.length!==3}
-        onClick={()=>void send("join",undefined,ids)}>{busy?"Connecting…":room?"Join room":match?"Find another rival":"Find match"} <ChevronRight size={19}/></button>}
+      {!running&&targetRoom===null&&<p role="alert">Enter a complete room code or a Telegram invitation.</p>}
+      {!running&&<button className="arena-play" data-sound="reveal" disabled={busy||ids.length!==3||targetRoom===null}
+        onClick={()=>{if(targetRoom!==null)void send("join",undefined,ids,targetRoom);}}>{busy?"Connecting…":targetRoom?"Join room · "+targetRoom:"Find public match"} <ChevronRight size={19}/></button>}
       {match?.phase==="waiting"&&<button className="arena-exit" disabled={busy} onClick={()=>void send("leave")}>Cancel search</button>}
       {match?.log.length?<section className="pe-pane arena-log"><h2>Match log</h2>
         {match.log.map((line,i)=><p key={i}>{line}</p>)}</section>:null}

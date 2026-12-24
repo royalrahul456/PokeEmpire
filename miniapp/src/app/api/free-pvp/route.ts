@@ -19,7 +19,7 @@ function setup(){
   `).catch(err=>{ready=undefined;throw err;});
 }
 type Row={room:string;state:Arena;host:string;guest:string|null};
-const reply=(match:ReturnType<typeof snapshot>|null)=>NextResponse.json({match},{headers:{"Cache-Control":"no-store"}});
+const reply=(match:ReturnType<typeof snapshot>|null,room?:string)=>NextResponse.json({match,room},{headers:{"Cache-Control":"no-store"}});
 
 export async function POST(req:NextRequest){
   const auth=await requireUser(req);
@@ -58,9 +58,15 @@ export async function POST(req:NextRequest){
         if(changed)await client.query("UPDATE miniapp_free_arena SET state=$1,touched=clock_timestamp() WHERE id=$2",[s,s.id]);
         // Never resume a different queue as if it were this invitation.
         // Active games always take precedence, even after reopening Telegram.
-        if(s.phase==="playing" || (s.phase==="waiting" && current.room===room))
-          return reply(snapshot(s,seat,now));
-        if(!joining)return reply(s.phase==="finished" && (s.round>0 || current.room===room) ? snapshot(s,seat,now) : null);
+        const resume=body.action==="sync" && body.resume===true && room==="";
+        if(s.phase==="playing" || (s.phase==="waiting" && (current.room===room || resume)))
+          return reply(snapshot(s,seat,now),current.room);
+        if(!joining){
+          if(s.phase!=="finished" || (!s.round && current.room!==room && !resume))return reply(null);
+          // On a fresh launch remember the invitation for a rematch. An
+          // explicitly selected new room must never inherit the old code.
+          return reply(snapshot(s,seat,now),resume?current.room:room);
+        }
         if(s.phase==="waiting")previousQueue=s.id;
       }
       if(!joining)return reply(null);
@@ -89,12 +95,12 @@ export async function POST(req:NextRequest){
       const start=Date.now();
       if(s&&enter(s,name,start,team)){
         await client.query("UPDATE miniapp_free_arena SET guest=$1,state=$2,touched=clock_timestamp() WHERE id=$3",[uid,s,s.id]);
-        return reply(snapshot(s,1,start));
+        return reply(snapshot(s,1,start),room);
       }
       const fresh=lobby(randomUUID(),name,start,team);
       if(room)fresh.deadline=start+180000;
       await client.query("INSERT INTO miniapp_free_arena(id,host,room,state,touched) VALUES($1,$2,$3,$4,clock_timestamp())",[fresh.id,uid,room,fresh]);
-      return reply(snapshot(fresh,0,start));
+      return reply(snapshot(fresh,0,start),room);
     });
   }catch(err){
     console.error("Free arena request failed",body.action,(err as {code?:string})?.code);

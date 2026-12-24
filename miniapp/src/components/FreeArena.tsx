@@ -22,11 +22,11 @@ function Picker({ids,pick}:{ids:string[];pick:(ids:string[])=>void}){
       try{
         const data=await withDeadline(async signal=>{
           const res=await apiFetch("/api/pokemon",{signal,cache:"no-store"});
-          if(!res.ok)throw Error();
+          if(!res.ok)throw Error((await res.json()).error||"Couldn’t load your collection.");
           return res.json();
         });
         if(!disposed){set(data.roster);info(data.roster.length<3?"Catch at least three Pokémon to enter.":"");}
-      }catch{if(!disposed)info("Couldn’t load your collection.");}
+      }catch(e){if(!disposed)info((e as Error).message||"Couldn’t load your collection.");}
     }
     void load();
     return ()=>{disposed=true;};
@@ -116,7 +116,7 @@ export default function FreeArena({room:initialRoom,close}:{room:string;close:()
       current.current=next;
       if(!next||!last||last.id!==next.id||last.phase!==next.phase||last.round!==next.round||
           next.players.some((p,i)=>p.locked!==last.players[i]?.locked))setMatch(next);
-      if(next?.phase==="finished")ask(false);
+      if(next?.phase!==last?.phase)ask(false);
     }catch(e){
       if(serial===request.current)report((e as Error).message||"Reconnect to the arena.");
     }finally{
@@ -153,10 +153,10 @@ export default function FreeArena({room:initialRoom,close}:{room:string;close:()
     <main className="free-arena">
       <header><button className="back-link" onClick={()=>running?ask(true):close()}><ArrowLeft size={18}/> Home</button>
         <strong>FREE PVP</strong>{running&&<Clock end={end}/>}</header>
-      {match&&match.round>0&&mine&&rival?<div className="duel match live-duel">
+      {match?.phase==="playing"&&mine&&rival?<div className="duel match live-duel">
         <div className="duel-pane match-header">
           <div><small>Friendly duel · Turn {match.round}</small><strong>{rival.name}</strong></div>
-          {running?<button onClick={()=>ask(true)}><Flag size={16}/> Forfeit</button>:<strong>{title}</strong>}
+          <button onClick={()=>ask(true)}><Flag size={16}/> Forfeit</button>
         </div>
         {confirm&&running&&<div className="pe-tabs">
           <button disabled={busy} onClick={()=>void send("leave")}>Confirm forfeit</button>
@@ -179,6 +179,8 @@ export default function FreeArena({room:initialRoom,close}:{room:string;close:()
         </div>
       </div>:<section className="arena-field pe-pane">
         <Swords size={28}/><h1 aria-live="polite">{title}</h1>
+        {match?.phase==="finished"&&<p>{rival?"vs "+rival.name+" · ":""}{match.log[0]}</p>}
+        {running&&confirm&&<button onClick={()=>ask(false)}>Keep waiting</button>}
         <p>{running?room?"Waiting for your friend to join…":"Searching for a trainer…":room?"Both players must choose three Pokémon and tap Join room.":"Choose three Pokémon. Your first pick leads."}</p>
         {room&&<p>Room <code>{room}</code></p>}
         {!running&&<form className="live-room" onSubmit={e=>{
